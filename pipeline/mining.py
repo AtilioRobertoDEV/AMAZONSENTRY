@@ -187,6 +187,7 @@ PAISAGEM_ABERTA = 0.6    # menos de 60% de floresta em volta (~15 km)
 CONFERIDAS = [
     (-68.79, -11.11, -68.74, -10.97, "periferia de Epitaciolândia e Brasiléia (AC): loteamentos, "
                                      "estradas de terra, piçarreiras e a usina solar"),
+    (-69.19, -9.80, -69.16, -9.76, "curva de rio com praia e roçado ribeirinho no alto Iaco (AC)"),
 ]
 
 
