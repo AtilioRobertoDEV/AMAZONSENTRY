@@ -75,7 +75,7 @@ def pick_key(props_list, candidates):
 # floresta intacta sem nenhum desses sinais.
 # Também guarda em que anos houve perda de floresta no local, para saber se o garimpo
 # é mesmo novo ou se já existia antes de o Mining Watch detectar (ver datar()).
-CHECK_VERSION = "v5-idade"
+CHECK_VERSION = "v6-rio"
 MIN_LOSS = 0.03
 MIN_GLAD = 0.03
 MIN_OPEN = 0.05
@@ -157,7 +157,7 @@ def ground_check(geoms, idx, tmp: Path):
             # detecções em floresta intacta, sem rio, sem derrubada, sem alerta e sem terra aberta
             ok = riverside or loss >= MIN_LOSS or alert >= MIN_GLAD or opened >= MIN_OPEN
             why = "ok" if ok else ("leito de rio" if riverside else "sem sinal de abertura")
-            out[i] = (ok, why, {"ly": loss_years, "al": int(alert >= MIN_GLAD),
+            out[i] = (ok, why, {"ly": loss_years, "al": int(alert >= MIN_GLAD), "rio": int(riverside),
                                 "fo": round(float((dry & (a["t"] >= 30)).sum() / n), 2)})
             kept += ok
         for s_ in srcs.values():
@@ -166,6 +166,79 @@ def ground_check(geoms, idx, tmp: Path):
             f_.unlink(missing_ok=True)
         print(f"  checagem {lat_s}_{lon_s}: {kept}/{len(items)} confirmadas no chão")
     return out
+
+
+# ------------------------------------------------------------------ detecções isoladas
+# Garimpo de verdade aparece em grupo: uma frente abre vários pontos ao longo dos anos
+# (e as dragas andam pelo rio). Uma detecção sozinha, sem nenhuma outra a até 10 km
+# em nenhum período, quase sempre é outra coisa. Conferido em imagem Sentinel-2 (2024):
+# no meio de pasto ou perto de cidade são açudes de gado, cascalheiras, areais e
+# loteamentos (Acre, Ponta do Abunã, Nova Mamoré, Macapá...); na beira de rio, sem
+# mais nada por perto, é curva de rio com praia ou roçado ribeirinho.
+# Uma detecção isolada dentro de floresta, longe de rio, continua: pode ser o começo
+# de uma frente nova.
+ISOLADA_KM = 10
+ISOLADA_MAX = 3          # contando a própria: até 3 detecções no raio
+PAISAGEM_ABERTA = 0.6    # menos de 60% de floresta em volta (~15 km)
+
+
+# Falsos positivos conferidos um a um em imagem e que as regras acima não pegam:
+# (oeste, sul, leste, norte, o que é)
+CONFERIDAS = [
+    (-68.79, -11.11, -68.74, -10.97, "periferia de Epitaciolândia e Brasiléia (AC): loteamentos, "
+                                     "estradas de terra, piçarreiras e a usina solar"),
+]
+
+
+def forest_share(lon, lat):
+    """Fração de floresta em pé no entorno (3x3 células de 0,05°) de cada ponto."""
+    doc = C.read_json(C.DATA_DIR / "deforestation" / "forest.json")
+    if not doc:
+        return None
+    cell = doc["cell"]
+    ox, oy = doc["origin"]
+    d = np.asarray(doc["data"], dtype=float).reshape(-1, 4)
+    ha = {(int(a), int(b)): v for a, b, _, v in d}
+    ix = np.floor((np.asarray(lon) - ox) / cell).astype(int)
+    iy = np.floor((np.asarray(lat) - oy) / cell).astype(int)
+    area = (cell * 111.32) ** 2 * np.cos(np.radians(lat)) * 100
+    tot = np.zeros(len(ix))
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            tot += [ha.get((x + dx, y + dy), 0.0) for x, y in zip(ix, iy)]
+    return tot / (9 * area)
+
+
+def isoladas(rows):
+    """Tira as detecções isoladas em área aberta ou na beira de rio e as já conferidas (ver acima)."""
+    from scipy.spatial import cKDTree
+
+    if not rows:
+        return rows, Counter()
+    lon = np.array([r[0] for r in rows])
+    lat = np.array([r[1] for r in rows])
+    xy = np.c_[lon * np.cos(np.radians(lat)), lat] * 111.32
+    n = np.array([len(v) for v in cKDTree(xy).query_ball_point(xy, ISOLADA_KM)])
+    fo = forest_share(lon, lat)
+    if fo is None:
+        print("  sem forest.json: checagem de isoladas fica para a próxima rodada")
+        return rows, Counter()
+    recent = dt.date.today().year - 1
+    keep, cut = [], Counter()
+    for i, r in enumerate(rows):
+        if any(w <= r[0] <= e and s_ <= r[1] <= nt for w, s_, e, nt, _ in CONFERIDAS):
+            cut["conferida em imagem"] += 1
+            continue
+        if n[i] <= ISOLADA_MAX:
+            ck = r[5] or {}
+            if fo[i] < PAISAGEM_ABERTA:
+                cut["isolada em área aberta"] += 1
+                continue
+            if ck.get("rio") and r[2] // 10 < recent:
+                cut["isolada na beira de rio"] += 1
+                continue
+        keep.append(r)
+    return keep, cut
 
 
 VIZINHO_KM = 1.2      # detecção mais antiga a até 1,2 km = mesma frente de garimpo
@@ -293,6 +366,9 @@ def run():
         else:
             area = float(approx_ha[i])
         rows.append([lon[i], lat[i], per, st, round(area, 1), ck])
+
+    rows, cut = isoladas(rows)
+    dropped.update(cut)
 
     # garimpo que já existia não é "novo": o Mining Watch às vezes só detecta anos depois
     rows, moved = datar(rows)
