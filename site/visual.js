@@ -18,7 +18,7 @@ const VISUAL = (() => {
       mining: ['#9fdccf', '#5fbfad', '#2f9c8a', '#177768', '#0a524a'],
     },
   };
-  const OP = { hex: [0.1, 0.42, 0.6, 0.76, 0.9], contorno: [0.1, 0.12, 0.15, 0.18, 0.24] };
+  const OP = { hex: [0.1, 0.42, 0.6, 0.76, 0.9], contorno: [0.16, 0.2, 0.26, 0.32, 0.4] };
   let hexBand = null;
   const cache = {};
 
@@ -85,10 +85,10 @@ const VISUAL = (() => {
     const W = Math.ceil((x1 - x0) / g) + pad + 1, H = Math.ceil((y1 - y0) / g) + pad + 1;
     const grid = new Float64Array(W * H);
     for (const [x, y, v] of P) grid[Math.floor((y - y0) / g) * W + Math.floor((x - x0) / g)] += v;
-    d3.blur2({ data: grid, width: W, height: H }, l === 'mining' ? 3 : 1.6);
+    d3.blur2({ data: grid, width: W, height: H }, l === 'mining' ? 4.5 : 1.6);
     const pos = []; for (const v of grid) if (v > 0) pos.push(v);
     const ref = percentile(pos, 0.995) || 1;
-    const levels = [0.025, 0.07, 0.16, 0.32, 0.6].map((t) => t * ref);
+    const levels = (l === 'mining' ? [0.012, 0.04, 0.12, 0.28, 0.55] : [0.025, 0.07, 0.16, 0.32, 0.6]).map((t) => t * ref);
     const polys = d3.contours().size([W, H]).thresholds(levels)(grid);
     return polys.map((mp, k) => ({ type: 'Feature', properties: { k },
       geometry: { type: 'MultiPolygon', coordinates: mp.coordinates.map((poly) => poly.map((ring) => ring.map(([cx, cy]) => [x0 + cx * g, y0 + cy * g]))) } }));

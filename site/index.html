@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Amazon Sentry: floresta perdida, garimpo novo e pistas sem registro no Brasil</title>
-  <meta name="description" content="Mapa de floresta perdida, garimpo novo e pistas de pouso sem registro na Amazônia a partir de satélites, com série histórica, imagens ano a ano e um radar de IA que aponta onde a floresta deve cair em seguida.">
+  <title>Amazon Sentry: garimpo novo e pistas de pouso sem registro na Amazônia</title>
+  <meta name="description" content="Mapa do garimpo novo e das pistas de pouso sem registro na Amazônia, visto por satélite, com autorização da ANM, série ano a ano e um radar de IA que aponta onde o garimpo deve surgir em seguida.">
   <meta name="theme-color" content="#1b140f">
   <link rel="preload" href="vendor/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="vendor/maplibre-gl.css">
   <link rel="stylesheet" href="style.css">
 </head>
-<body data-mode="week">
+<body data-mode="recent">
   <div id="map" aria-label="Mapa do Brasil"></div>
 
   <aside id="rail" aria-label="Controles do mapa">
@@ -20,38 +20,24 @@
 
     <header id="brand">
       <h1>Amazon <br>Sentry</h1>
-      <p>Floresta perdida, garimpo novo e pistas de pouso sem registro na Amazônia, vistos por satélite.</p>
+      <p>Garimpo novo e pistas de pouso sem registro na Amazônia, vistos por satélite.</p>
     </header>
 
     <div id="rail-body">
       <section class="block" id="period-block" aria-labelledby="period-h">
         <h2 id="period-h">Período</h2>
         <div class="seg" id="modes" role="group" aria-labelledby="period-h">
-          <button data-mode="week" aria-pressed="true">7 dias</button>
-          <button data-mode="month" aria-pressed="false">30 dias</button>
-          <button data-mode="quarter" aria-pressed="false">90 dias</button>
-          <button data-mode="year" aria-pressed="false">Este ano</button>
-          <button data-mode="history" aria-pressed="false" title="Todo o período, com a régua ano a ano">Tudo</button>
+          <button data-mode="recent" aria-pressed="true" title="Detecções do trimestre mais recente">Mais recente</button>
+          <button data-mode="history" aria-pressed="false" title="Um ano de cada vez, com a régua embaixo do mapa">Ano a ano</button>
+          <button data-mode="all" aria-pressed="false" title="Tudo o que foi detectado desde 2018">Tudo</button>
         </div>
-        <label class="check" id="cumulative-opt" hidden>
-          <input type="checkbox" id="cumulative" checked> Somar os anos até o escolhido na régua
-        </label>
+        <p class="fine" id="period-note">O garimpo é mapeado por trimestre desde 2025 e por ano antes disso. As pistas são conferidas uma vez por ano.</p>
         <p id="lede" aria-live="polite">Carregando dados…</p>
       </section>
 
       <!-- observação: o que os satélites viram -->
       <section class="block" id="observed" aria-labelledby="layers-h">
         <h2 id="layers-h">Camadas</h2>
-        <div class="lrow" data-row="deforestation">
-          <button class="layer" data-layer="deforestation" aria-pressed="true">
-            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c-2.6 0-4.7 2.1-4.7 4.7 0 .4 0 .8.1 1.2a3.4 3.4 0 0 0 1.3 6.5h6.6a3.4 3.4 0 0 0 1.3-6.5c.1-.4.1-.8.1-1.2 0-2.6-2.1-4.7-4.7-4.7z"/><path d="M12 15.6v5.2M8.2 20.8h7.6"/><path d="M3.6 3.6l16.8 16.8"/></svg></span>
-            <span class="name">Floresta perdida</span>
-            <span class="tog" aria-hidden="true"></span>
-            <span class="num" data-total>–</span>
-            <span class="note" data-note></span>
-          </button>
-          <div class="ramp" aria-hidden="true"><i></i><span>pouco</span><span>muito</span></div>
-        </div>
         <div class="lrow" data-row="mining">
           <button class="layer" data-layer="mining" aria-pressed="true">
             <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.6 9.4L4.2 19.8"/><path d="M8.6 4.3c4.3-1.4 8.6-.5 11.1 2.4 1.7 2 2.3 4.6 1.8 7.4"/><path d="M12.8 6.8l4.4 4.4"/></svg></span>
@@ -122,16 +108,13 @@
         <div class="rc">
           <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="4.6"/><path d="M12 12l6.1-6.1"/><circle cx="15.6" cy="15.2" r="1.1" fill="currentColor" stroke="none"/></svg></span>
           <h2 id="radar-h">Radar IA</h2>
-          <p id="radar-pitch">Previsão de onde a floresta deve cair e o garimpo deve surgir no próximo ano, feita por um modelo treinado com a série histórica.</p>
+          <p id="radar-pitch">Previsão de onde o garimpo deve surgir no próximo ano, feita por um modelo treinado com a série histórica.</p>
           <button id="radar-go" aria-pressed="false">Abrir o radar</button>
         </div>
       </section>
       <section class="block" id="radar" aria-label="Radar IA" hidden>
         <p id="radar-intro"></p>
         <div class="radar-layers">
-          <button class="rl" data-radar="risk_def" aria-pressed="true">
-            <span class="sw ring def" aria-hidden="true"></span><span class="name">Chance de desmatamento forte</span>
-          </button>
           <button class="rl" data-radar="risk_min" aria-pressed="true">
             <span class="sw ring min" aria-hidden="true"></span><span class="name">Chance de garimpo novo</span>
           </button>
@@ -173,12 +156,11 @@
         <details>
           <summary>Fontes e limites</summary>
           <ul class="sources">
-            <li><b>Floresta perdida:</b> alertas GLAD-L (Landsat, Universidade de Maryland, diários) e perda anual de floresta Hansen/UMD Global Forest Change, 2001 em diante, cobertura arbórea de 30% ou mais. Rios, lagos, bancos de areia e planícies de inundação (várzea e igapó) ficam de fora, usando a água vista pelo JRC Global Surface Water e a altura acima do rio do Copernicus GLO-30 HAND. Desmatamento real dentro da várzea também some do mapa.</li>
             <li><b>Garimpo:</b> Amazon Mining Watch (Earth Genome, Pulitzer Center e Amazon Conservation), bacia amazônica, 2018 em diante. CC BY 4.0. Cada detecção é conferida com perda de floresta, alertas GLAD e água do JRC: sai o que cai em floresta intacta sem nenhum sinal de abertura, e o garimpo que já existia antes de ser detectado volta para o ano em que surgiu.</li>
             <li><b>Autorização:</b> cada garimpo é cruzado com os processos minerários da ANM (SIGMINE) e com terras indígenas e unidades de conservação (WDPA/Protected Planet; FUNAI quando faltar). "Com autorização" é ter concessão de lavra, lavra garimpeira, licenciamento ou registro de extração, fora de terra indígena e de UC de proteção integral. Área em disponibilidade na ANM conta como sem título. De perto, o mapa desenha os processos da ANM que têm garimpo dentro (contorno cheio: lavra autorizada; pontilhado: só pedido ou pesquisa) e as terras indígenas e UCs de proteção integral com garimpo. Licença ambiental não é conferida. Os dados ficam guardados aqui e são atualizados toda semana.</li>
             <li><b>Pistas sem registro:</b> candidatas do OpenStreetMap, do OurAirports e do MapBiomas, na Amazônia Legal. Saem as que têm código de aeródromo (registradas) Pistas de aldeia e de cidade ou vila, que são de uso público mesmo quando faltam na lista da ANAC, ficam em tipos à parte, assim como os aeródromos registrados (cadastro da ANAC, guardado no site). Quando a pista está desenhada no OpenStreetMap, o eixo é esse traçado; água (rio, lago) não conta como pista. Terras indígenas: FUNAI ou, se ela estiver fora do ar, OpenStreetMap. O mapa mostra primeiro as pistas na floresta amazônica e as que ficam a até 20 km de garimpo ou dentro de terra indígena; as do Cerrado, do Pantanal e da transição do Mato Grosso, quase sempre de fazenda, ficam no tipo "Fora da floresta" (limite das ecorregiões RESOLVE 2017). Um modelo próprio, treinado com pistas e estradas, rios e ruas do OpenStreetMap, mede cada pista em seis bandas do Sentinel-2 e tira do mapa as que parecem estrada ou rio. Cada uma é conferida nas imagens Sentinel-2 de 2017 em diante (Copernicus, 10 m): o eixo da pista é medido e, ano a ano, quanto dele está limpo. Ano com imagem ruim (nuvem, sombra) é ignorado. Antes de 2017, a data vem da perda de floresta Hansen no eixo. "Sem registro" quer dizer que não achamos registro, não que a pista seja ilegal.</li>
             <li><b>Imagens:</b> Esri World Imagery; Sentinel-2 cloudless © EOX.</li>
-            <li>O satélite vê a floresta caindo e a terra revirada, não a licença. Saber se é ilegal exige cruzar com autorizações, terras indígenas e unidades de conservação.</li>
+            <li>O satélite vê a terra revirada e a pista aberta, não a licença. Saber se é ilegal exige cruzar com autorizações, terras indígenas e unidades de conservação.</li>
             <li>Os dados ficam guardados neste site; o mapa não depende das fontes na hora da visita.</li>
           </ul>
         </details>

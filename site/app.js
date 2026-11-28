@@ -11,7 +11,9 @@
 const DATA = 'data/';
 const DAY_MS = 86400000;
 const NOW_YEAR = new Date().getUTCFullYear();
-const LAYERS = ['deforestation', 'mining'];   // ordem de desenho
+// o site mostra só garimpo e pistas (o desmatamento saiu em 28/11/2026, a pedido do Atílio);
+// o código das manchas continua genérico por camada, por isso a lista
+const LAYERS = ['mining'];
 const COLOR = { deforestation: '#f3c34a', mining: '#1fc8b4', airstrips: '#ff5fa2', clarao: '#fff3df', negro: '#1b140f',
   lavra: '#f4ead2', proibido: '#ff8a6b',
   aldeia: '#c4a3ff', cidade: '#8cc3ea', anac: '#e9e1d0', anacg: '#ffb25c' };
@@ -31,15 +33,16 @@ const EOX_YEARS = { 2016: 's2cloudless_3857', 2018: 's2cloudless-2018_3857', 201
   2020: 's2cloudless-2020_3857', 2021: 's2cloudless-2021_3857', 2022: 's2cloudless-2022_3857',
   2023: 's2cloudless-2023_3857', 2024: 's2cloudless-2024_3857' };
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-const MODES = ['week', 'month', 'quarter', 'year', 'history', 'radar'];
-const DAYS = { week: 7, month: 30, quarter: 90 };
+// períodos no ritmo dos dados: garimpo por trimestre desde 2025 (por ano antes), pistas uma vez por ano
+const MODES = ['recent', 'history', 'all', 'radar'];
+const OLD_MODES = { week: 'recent', month: 'recent', quarter: 'recent', year: 'history' };
 const TL_YEARS = Object.keys(EOX_YEARS).map(Number);
 
 const state = {
-  mode: 'week', year: NOW_YEAR, cumulative: true, base: 'sat', lastMode: 'week',
-  on: { deforestation: true, mining: true, airstrips: true, enforcement: false },
+  mode: 'recent', year: NOW_YEAR, cumulative: false, base: 'sat', lastMode: 'recent',
+  on: { deforestation: false, mining: true, airstrips: true, enforcement: false },
   air: null, airZoom: null, airTypes: new Set(['0', 'regg']), airHover: null,
-  radarOn: { risk_def: true, risk_min: true, fronts: true },
+  radarOn: { risk_def: false, risk_min: true, fronts: true },
   manifest: {}, stats: {}, radar: null, results: {}, factors: {},
   playing: null, renderSeq: 0, pins: [], estados: null, tl: null,
   imgYear: null, follow: true, badYears: new Map(), legal: 'all', nearDrawn: {}, visual: 'misto',
@@ -289,7 +292,7 @@ function dimSat() {
 }
 
 function addDataLayers() {
-  for (const l of LAYERS) {
+  for (const l of ['deforestation', 'mining']) {
     map.addSource(`src-${l}-heat`, { type: 'geojson', data: EMPTY });
     map.addSource(`src-${l}`, { type: 'geojson', data: EMPTY });
   }
@@ -349,14 +352,19 @@ function addDataLayers() {
   const catColor = ['match', ['get', 'cat'], 1, COLOR.aldeia, 2, COLOR.cidade, COLOR.airstrips];
   map.addLayer({ id: 'air-casing', type: 'line', source: 'src-air', filter: ['!=', ['get', 'st'], 3],
     layout: { 'line-cap': 'butt' },
-    paint: { 'line-color': COLOR.negro, 'line-opacity': airOpacity(0.55), 'line-width': airW(2) } });
+    paint: { 'line-color': COLOR.negro, 'line-opacity': airOpacity(0.55, 1, true), 'line-width': airW(2) } });
   map.addLayer({ id: 'air-line', type: 'line', source: 'src-air', filter: ['!=', ['get', 'st'], 3],
     layout: { 'line-cap': 'butt' },
     paint: { 'line-color': ['case', ['all', ['==', ['get', 'st'], 4], ['==', ['get', 'cat'], 0]], COLOR.clarao, catColor], 'line-width': airW(),
-      'line-opacity': airOpacity(['case', ['==', ['get', 'st'], 2], 0.55, 1]) } });
+      'line-opacity': airOpacity(['case', ['==', ['get', 'st'], 2], 0.55, 1], 1, true) } });
   map.addLayer({ id: 'air-gone', type: 'line', source: 'src-air', filter: ['==', ['get', 'st'], 3],
     layout: { 'line-cap': 'butt' },
-    paint: { 'line-color': catColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 3, 1.6, 12, 2.5, 16, 1.8], 'line-dasharray': [1.2, 1.1], 'line-opacity': airOpacity(0.9) } });
+    paint: { 'line-color': catColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 3, 1.6, 12, 2.5, 16, 1.8], 'line-dasharray': [1.2, 1.1], 'line-opacity': airOpacity(0.9, 1, true) } });
+  map.addSource('src-air-pt', { type: 'geojson', data: EMPTY });
+  map.addLayer({ id: 'air-pt', type: 'circle', source: 'src-air-pt', filter: ['!=', ['get', 'st'], 3],
+    paint: { 'circle-color': ['case', ['all', ['==', ['get', 'st'], 4], ['==', ['get', 'cat'], 0]], COLOR.clarao, catColor],
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 1.8, 6, 2.6], 'circle-stroke-color': COLOR.negro, 'circle-stroke-width': 0.7,
+      'circle-opacity': AIR_PT_OPACITY(), 'circle-stroke-opacity': AIR_PT_OPACITY() } });
   map.addLayer({ id: 'air-reg-line', type: 'line', source: 'src-air-reg', filter: ['==', ['geometry-type'], 'LineString'],
     paint: { 'line-color': ['case', ['==', ['get', 'near'], 1], COLOR.anacg, COLOR.anac],
       'line-width': ['interpolate', ['linear'], ['zoom'], 3, ['case', ['==', ['get', 'near'], 1], 2, 1.2], 10, ['case', ['==', ['get', 'near'], 1], 3, 2], 14, 1.6],
@@ -398,11 +406,11 @@ function onMapClick(e) {
     const p = f.properties, tipos = state.radar?.fronts_tipos || {};
     html = `<h3>${esc(cap(tipos[p.tipo] || 'Abertura recente'))}</h3>
       <div class="big">${haTxt(p.ha)}</div>derrubados até ${fmtDay(p.dia)}
-      <p class="fine">Chance prevista para a área: ${p.rd}% de desmatamento forte, ${p.rm}% de garimpo novo.</p>`;
+      <p class="fine">Chance prevista de garimpo novo na área: ${p.rm}%.</p>`;
   } else if (f?.layer.id.startsWith('radar-')) {
     const c = radarCellAt(e.lngLat);
     html = `<h3>Previsão para ${state.radar.previsao_ano}</h3>
-      <p>Chance de perder 50 ha ou mais de floresta: <b>${c ? c.rd : 0}%</b><br>Chance de surgir garimpo novo: <b>${c ? c.rm : 0}%</b></p>
+      <p>Chance de surgir garimpo novo: <b>${c ? c.rm : 0}%</b></p>
       <p class="fine">Quadro de ~11 km.</p>`;
   } else if (state.mode !== 'radar') {
     html = landPopup(e, feats);
@@ -553,53 +561,6 @@ async function copyLL(b) {
 }
 
 // ------------------------------------------------------------------ dados por camada e modo
-async function deforestationData() {
-  const m = state.mode;
-  const man = state.manifest.layers?.deforestation || {};
-  if (m === 'quarter') {
-    // 90 dias: os três últimos meses dos alertas mensais (o arquivo diário guarda só ~5 semanas)
-    const rec = await getJSON('deforestation/alerts/recent.json');
-    const last = rec?.last_day != null ? dateOfDay(rec.last_day) : new Date();
-    const ly = last.getUTCFullYear(), lm = last.getUTCMonth() + 1;
-    const first = new Date(Date.UTC(ly, lm - 3, 1));
-    const a = dayOf(first.getUTCFullYear(), first.getUTCMonth() + 1), b = dayOf(ly, lm + 1);
-    const years = [...new Set([first.getUTCFullYear(), ly])];
-    const docs = await Promise.all(years.map((y) => getJSON(`deforestation/alerts/${y}.json`)));
-    const parts = docs.filter(Boolean).map((d) => cellsInWindow(d, a, b));
-    if (!parts.length) return { total: 0, note: 'sem dados' };
-    const merged = new Map();
-    for (const c of parts.flatMap((q) => q.list)) {
-      const k = c.x * 100000 + c.y, cur = merged.get(k);
-      if (cur) cur.v += c.v; else merged.set(k, { ...c });
-    }
-    const cells = { ...parts[0], list: [...merged.values()], total: parts.reduce((t, q) => t + q.total, 0) };
-    return { cells, note: `alertas GLAD-L de ${MONTHS[first.getUTCMonth()]} a ${MONTHS[lm - 1]} de ${ly}` };
-  }
-  if (m === 'week' || m === 'month') {
-    const doc = await getJSON('deforestation/alerts/recent.json');
-    if (!doc || doc.last_day == null) return { total: 0, note: 'sem dados' };
-    const days = DAYS[m];
-    return { cells: cellsInWindow(doc, doc.last_day - days + 1, doc.last_day + 1), days,
-      note: `alertas GLAD-L de ${days} dias até ${fmtDay(doc.last_day)}` };
-  }
-  const y = state.year;
-  const lastLoss = Math.max(...(man.loss_years || [0]));
-  if (m === 'history' && state.cumulative) {
-    const doc = await getJSON('deforestation/loss/summary.json');
-    if (!doc) return { total: 0, note: 'sem dados' };
-    return { cells: cellsInWindow(doc, dayOf(2001), dayOf(y + 1)), note: `perda somada de 2001 a ${Math.min(y, lastLoss)} (Hansen)` };
-  }
-  if (m === 'history' && (man.loss_years || []).includes(y)) {
-    const doc = await getJSON(`deforestation/loss/${y}.json`);
-    return { cells: cellsInWindow(doc, dayOf(y), dayOf(y + 1)), note: 'perda anual de floresta (Hansen/UMD)' };
-  }
-  if ((man.alert_years || []).includes(y)) {
-    const doc = await getJSON(`deforestation/alerts/${y}.json`);
-    return { cells: cellsInWindow(doc, dayOf(y), dayOf(y + 1)), note: `alertas GLAD-L${y === NOW_YEAR ? ', ano em curso' : ''}` };
-  }
-  return { total: 0, note: `sem dados de ${y}; a série começa em 2001` };
-}
-
 async function miningData() {
   const doc = await getJSON('mining/detections.json');
   if (!doc || !doc.data?.length) return { total: 0, note: 'sem dados' };
@@ -607,9 +568,12 @@ async function miningData() {
   const lastP = Math.max(...(doc.periods || [0]));
   let keep, note;
   const m = state.mode;
-  if (DAYS[m]) {
+  if (m === 'recent' || m === 'radar') {
     keep = (p) => p === lastP;
     note = `detecções mais recentes, ${periodLabel(lastP)}`;
+  } else if (m === 'all') {
+    keep = () => true;
+    note = `somado de 2018 a ${Math.floor(lastP / 10)}`;
   } else {
     const y = state.year;
     const cum = m === 'history' && state.cumulative;
@@ -705,6 +669,8 @@ function periodLabel(p) {
   const y = Math.floor(p / 10), q = p % 10;
   return q ? `${q}º trimestre de ${y}` : `${y}`;
 }
+// "no 3º trimestre de 2026" / "em 2024"
+const periodIn = (p) => (p % 10 ? `no ${periodLabel(p)}` : `em ${Math.floor(p / 10)}`);
 
 // ------------------------------------------------------------------ pistas de pouso sem registro
 // Cada linha: lon, lat, lon1, lat1, lon2, lat2, comprimento, surgiu depois de, surgiu até, situação,
@@ -715,11 +681,15 @@ const R = { LON: 0, LAT: 1, X1: 2, Y1: 3, X2: 4, Y2: 5, PUB: 6, NAME: 7, CODE: 8
 const regNear = (r) => !r[R.PUB] && r[R.KM] != null && r[R.KM] <= REG_NEAR_KM;   // privada; as públicas são aeroportos de cidade
 
 // opacidade das pistas: mais leve com zoom alto e quase sumida sob o mouse (para ver a imagem embaixo)
-function airOpacity(base, dim = 1) {
+// far: de longe (zoom < 6) o traço some e a pista vira um ponto (camada air-pt), para não poluir o mapa
+function airOpacity(base, dim = 1, far = false) {
   const hov = (v) => ['case', ['boolean', ['feature-state', 'hover'], false], 0.08, v];
   const b = typeof base === 'number' ? base * dim : ['*', base, dim];
-  return ['interpolate', ['linear'], ['zoom'], 11, hov(b), 14, hov(typeof b === 'number' ? b * 0.5 : ['*', b, 0.5])];
+  const half = hov(typeof b === 'number' ? b * 0.5 : ['*', b, 0.5]);
+  return far ? ['interpolate', ['linear'], ['zoom'], 5.8, 0, 6.8, hov(b), 11, hov(b), 14, half]
+    : ['interpolate', ['linear'], ['zoom'], 11, hov(b), 14, half];
 }
+const AIR_PT_OPACITY = (dim = 1) => ['interpolate', ['linear'], ['zoom'], 5.8, 0.95 * dim, 6.8, 0];
 
 function airHover(src, id) {
   const cur = state.airHover;
@@ -802,9 +772,13 @@ function drawAir() {
   if (!src) return;
   const r = state.results.airstrips;
   const reg = map.getSource('src-air-reg');
-  if (!r || state.mode === 'radar' || !state.on.airstrips) { src.setData(EMPTY); reg.setData(EMPTY); return; }
+  const pt = map.getSource('src-air-pt');
+  if (!r || state.mode === 'radar' || !state.on.airstrips) { src.setData(EMPTY); reg.setData(EMPTY); pt.setData(EMPTY); return; }
   state.airZoom = Math.round(map.getZoom() * 2) / 2;
   src.setData({ type: 'FeatureCollection', features: r.list.length ? airFeatures(r) : [] });
+  const D = state.air.data;
+  pt.setData({ type: 'FeatureCollection', features: r.list.map(({ i, st }) => ({ type: 'Feature', properties: { i, st, cat: D[i][A.CAT] || 0 },
+    geometry: { type: 'Point', coordinates: [D[i][A.LON], D[i][A.LAT]] } })) });
   reg.setData({ type: 'FeatureCollection', features: r.reg.map((d, i) => ({ type: 'Feature', properties: { i, near: regNear(d) ? 1 : 0 },
     geometry: d[R.X1] != null ? { type: 'LineString', coordinates: [[d[R.X1], d[R.Y1]], [d[R.X2], d[R.Y2]]] }
       : { type: 'Point', coordinates: [d[R.LON], d[R.LAT]] } })) });
@@ -893,9 +867,11 @@ function airPopup(i, ll) {
 
 // opacidade normal (dim = 1) ou apagada durante a evolução por satélite
 function airDim(dim) {
-  map.setPaintProperty('air-casing', 'line-opacity', airOpacity(0.55, dim));
-  map.setPaintProperty('air-line', 'line-opacity', airOpacity(['case', ['==', ['get', 'st'], 2], 0.55, 1], dim));
-  map.setPaintProperty('air-gone', 'line-opacity', airOpacity(0.9, dim));
+  map.setPaintProperty('air-casing', 'line-opacity', airOpacity(0.55, dim, true));
+  map.setPaintProperty('air-line', 'line-opacity', airOpacity(['case', ['==', ['get', 'st'], 2], 0.55, 1], dim, true));
+  map.setPaintProperty('air-gone', 'line-opacity', airOpacity(0.9, dim, true));
+  map.setPaintProperty('air-pt', 'circle-opacity', AIR_PT_OPACITY(dim));
+  map.setPaintProperty('air-pt', 'circle-stroke-opacity', AIR_PT_OPACITY(dim));
   map.setPaintProperty('air-reg-line', 'line-opacity', airOpacity(0.85, dim));
   map.setPaintProperty('air-reg-dot', 'circle-stroke-opacity', airOpacity(0.85, dim));
 }
@@ -915,7 +891,7 @@ function airRegPopup(i, ll) {
 
 
 // ------------------------------------------------------------------ desenho
-const LOADERS = { deforestation: deforestationData, mining: miningData };
+const LOADERS = { mining: miningData };
 
 function drawLayer(l) {
   const r = state.results[l];
@@ -989,26 +965,14 @@ async function render() {
 // a frase que abre o painel resume o período em palavras
 function writeLede() {
   const r = state.results, m = state.mode, on = state.on;
-  const defo = `<b>${haTxt(r.deforestation?.total || 0)}</b> de floresta derrubada`;
   const aut = state.legalIdx && state.legal !== 'all' ? ` ${state.legal} autorização` : '';
-  const mine = `<b>${haTxt(r.mining?.total || 0)}</b> de garimpo novo${aut}`;
-  const both = on.deforestation && on.mining;
-  let s;
-  if (DAYS[m]) {
-    const n = DAYS[m];
-    const a = `Nos últimos ${n} dias de alertas, ${defo}.`, b = `No trimestre mais recente, ${mine}.`;
-    s = both ? `${a} ${b}` : on.mining ? b : a;
-  } else if (m === 'year') {
-    s = both ? `Em ${NOW_YEAR}, até agora: ${defo} e ${mine}.` : `Em ${NOW_YEAR}, até agora: ${on.mining ? mine : defo}.`;
-  } else {
-    const y = state.year;
-    const mineCum = `<b>${haTxt(r.mining?.total || 0)}</b> de garimpo`;
-    if (state.cumulative) {
-      const a = `De 2001 a ${y}, ${defo}`, b = `desde 2018, ${mineCum}`;
-      s = both ? `${a}${r.mining?.total ? `; ${b}` : ''}.` : on.mining ? `De 2018 a ${y}, ${mineCum}.` : `${a}.`;
-    } else {
-      s = both ? `Em ${y}: ${defo}${r.mining?.total ? ` e ${mine}` : ''}.` : `Em ${y}: ${on.mining ? mine : defo}.`;
-    }
+  const ha = `<b>${haTxt(r.mining?.total || 0)}</b>`;
+  let s = '';
+  if (on.mining) {
+    if (m === 'recent') s = `${cap(periodIn(r.mining?.period || 0))}, ${ha} de garimpo novo${aut}.`;
+    else if (m === 'all') s = `Desde 2018, ${ha} de garimpo${aut} mapeado na Amazônia.`;
+    else s = state.year === 2018 ? `Em 2018, primeiro ano do mapeamento, ${ha} de garimpo${aut} já aberto.`
+      : `Em ${state.year}${state.year === NOW_YEAR ? ', até agora' : ''}, ${ha} de garimpo novo${aut}.`;
   }
   const air = r.airstrips;
   if (on.airstrips && air?.total) {
@@ -1016,9 +980,9 @@ function writeLede() {
     const a = m === 'history'
       ? `<b>${fmtInt(air.total)}</b> pistas de pouso sem registro já abertas em ${state.year}, <b>${fmtInt(used)}</b> em uso.`
       : `<b>${fmtInt(air.total)}</b> pistas de pouso sem registro na Amazônia, <b>${fmtInt(used)}</b> em uso.`;
-    s = on.deforestation || on.mining ? `${s} ${a}` : a;
-  } else if (!on.deforestation && !on.mining) s = '';
-  if (!on.deforestation && !on.mining && !on.airstrips) s = on.enforcement ? ENF.lede() : 'Nenhuma camada ligada. Escolha abaixo o que mostrar.';
+    s = s ? `${s} ${a}` : a;
+  }
+  if (!on.mining && !on.airstrips) s = on.enforcement ? ENF.lede() : 'Nenhuma camada ligada. Escolha abaixo o que mostrar.';
   $('#lede').innerHTML = s;
 }
 
@@ -1027,7 +991,7 @@ async function renderRadar() {
   if (!state.radar) state.radar = await getJSON('radar/radar.json');
   const R = state.radar;
   if (!R) {
-    $('#lede').textContent = 'O radar ainda não foi gerado. Ele roda junto com a atualização diária de desmatamento.';
+    $('#lede').textContent = 'O radar ainda não foi gerado.';
     return;
   }
   const cs = R.cell, [ox, oy] = R.origin, g = R.grid;
@@ -1045,6 +1009,7 @@ async function renderRadar() {
   }
   const F = R.fronts || [], n = R.fronts_fields?.length || 7, fr = [];
   for (let i = 0; i < F.length; i += n) {
+    if (F[i + 2] !== 1) continue;   // só as aberturas perto de garimpo
     fr.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [F[i], F[i + 1]] },
       properties: { tipo: F[i + 2], ha: F[i + 3], dia: F[i + 4], rd: F[i + 5], rm: F[i + 6] } });
   }
@@ -1054,19 +1019,20 @@ async function renderRadar() {
 
   const md = R.model?.desmatamento || {}, mm = R.model?.garimpo || {};
   const anos = md.anos_treino || [];
-  $('#lede').innerHTML = `Onde a floresta deve cair em <b>${R.previsao_ano}</b>, segundo um modelo que aprendeu com
-    ${anos.length ? `${anos[0]} a ${anos[anos.length - 1]}` : 'os anos anteriores'} de desmatamento e garimpo.`;
-  const v = md.validacao || {};
+  const anosG = mm.anos_treino || anos;
+  $('#lede').innerHTML = `Onde o garimpo deve surgir em <b>${R.previsao_ano}</b>, segundo um modelo que aprendeu com
+    ${anosG.length ? `${anosG[0]} a ${anosG[anosG.length - 1]}` : 'os anos anteriores'} de garimpo e da paisagem em volta.`;
+  const v = mm.validacao || {};
   $('#radar-intro').innerHTML = v.area_top10 != null
     ? `Testado em ${v.ano} sem ver ${v.ano}: os 10% de áreas que ele marcou como mais arriscadas concentraram
-       <b>${Math.round(v.area_top10 * 100)}%</b> da floresta derrubada naquele ano${mm.validacao?.area_top10 != null
-        ? ` e <b>${Math.round(mm.validacao.area_top10 * 100)}%</b> do garimpo novo` : ''}.`
+       <b>${Math.round(v.area_top10 * 100)}%</b> do garimpo novo daquele ano.`
     : '';
   const tipos = R.fronts_tipos || {};
   const counts = {};
   for (const f of fr) counts[f.properties.tipo] = (counts[f.properties.tipo] || 0) + 1;
   $('#fronts-name').textContent = `Aberturas dos últimos ${R.fronts_days || 35} dias`;
-  $('#fronts-key').innerHTML = Object.entries(tipos).map(([k, t]) =>
+  $('#fronts-name').textContent = `Aberturas perto de garimpo, últimos ${R.fronts_days || 35} dias`;
+  $('#fronts-key').innerHTML = Object.entries(tipos).filter(([k]) => +k === 1).map(([k, t]) =>
     `<li><i style="background:${FRONT_COLORS[k]}"></i>${esc(cap(t))} (${fmtInt(counts[k] || 0)})</li>`).join('');
   drawPriority(R);
   drawMethod(R, md, mm);
@@ -1092,8 +1058,8 @@ function pickPriority(R) {
   const d = by('desmatamento', false), g = by('garimpo', false);
   const nd = by('desmatamento', true), ng = by('garimpo', true);
   const top = [], novos = [];
-  for (let i = 0; i < 5; i++) { if (d[i]) top.push(d[i]); if (g[i]) top.push(g[i]); }
-  for (let i = 0; i < 3; i++) { if (ng[i]) novos.push(ng[i]); if (nd[i]) novos.push(nd[i]); }
+  for (let i = 0; i < 8; i++) if (g[i]) top.push(g[i]);
+  for (let i = 0; i < 4; i++) if (ng[i]) novos.push(ng[i]);
   return { top, novos };
 }
 
@@ -1145,8 +1111,7 @@ function focusPoint(p, pin) {
     <div class="big">${p.nota}% de chance</div>
     <ul>${(p.motivos || []).map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
     <p class="fine">${p.tema === 'garimpo' ? 'Chance de garimpo novo' : 'Chance de perder 50 ha ou mais de floresta'} em ${state.radar.previsao_ano}.
-    Desmatamento ${p.risco_desmatamento}%, garimpo ${p.risco_garimpo}%.
-    Alertas neste ano: ${haTxt(p.alertas_ano_ha || 0)}. Área de ~11 km.</p>
+    Área de ~11 km.</p>
     <button class="tl-open" data-kind="${p.tema === 'garimpo' ? 'mining' : 'deforestation'}" data-lng="${p.lon}" data-lat="${p.lat}">Ver a evolução por satélite</button>
     ${geoRow(p.lon, p.lat)}`;
   new maplibregl.Popup({ maxWidth: '280px', offset: 20 }).setLngLat([p.lon, p.lat]).setHTML(html).addTo(map);
@@ -1154,23 +1119,19 @@ function focusPoint(p, pin) {
 
 function drawMethod(R, md, mm) {
   const vars = R.model?.variaveis || {};
-  const imp = Object.entries(md.importancia || {}).slice(0, 5);
-  const vd = md.validacao || {}, vm = mm.validacao || {};
+  const imp = Object.entries(mm.importancia || {}).slice(0, 5);
+  const vm = mm.validacao || {};
   $('#method-body').innerHTML = `
-    <p>A cada atualização, um modelo de gradient boosting olha o Brasil em quadros de ~11 km. Para cada ano do passado, ele vê só o que se sabia
-    até o ano anterior (perda de floresta em volta, aceleração, distância da frente, garimpo próximo, floresta que ainda resta)
-    e aprende o que veio depois. Um modelo para desmatamento, outro para garimpo novo.</p>
+    <p>A cada atualização, um modelo de gradient boosting olha a Amazônia em quadros de ~11 km. Para cada ano do passado, ele vê só o que se sabia
+    até o ano anterior (garimpo próximo, abertura da floresta em volta, distância da frente, floresta que ainda resta)
+    e aprende onde surgiu garimpo novo depois.</p>
     <table>
-      ${vd.auc != null ? `<tr><td>Acerto no desmatamento de ${vd.ano} (AUC)</td><td>${nf.format(vd.auc)}</td></tr>` : ''}
-      ${vd.area_top10 != null ? `<tr><td>Área derrubada em ${vd.ano} dentro dos 10% mais arriscados</td><td>${Math.round(vd.area_top10 * 100)}%</td></tr>` : ''}
       ${vm.auc != null ? `<tr><td>Acerto no garimpo novo de ${vm.ano} (AUC)</td><td>${nf.format(vm.auc)}</td></tr>` : ''}
       ${vm.area_top10 != null ? `<tr><td>Garimpo novo de ${vm.ano} dentro dos 10% mais arriscados</td><td>${Math.round(vm.area_top10 * 100)}%</td></tr>` : ''}
     </table>
     ${imp.length ? `<p>O que mais pesa: ${imp.map(([k, v]) => `${esc(vars[k] || k)} (${Math.round(v * 100)}%)`).join(', ')}.</p>` : ''}
-    <p>Aberturas recentes são alertas GLAD dos últimos dias, classificados pela vizinhança: perto de garimpo mapeado,
-    na borda de uma frente ativa ou isoladas no meio da floresta.</p>
-    <p>Limites: a perda de floresta do Hansen inclui o corte de plantações de eucalipto e pinus (comum no Sul e Sudeste) e o modelo
-    aprende com o passado, então uma frente totalmente nova, sem nada em volta, recebe nota baixa até começar.</p>
+    <p>Aberturas recentes são clareiras dos últimos dias a poucos quilômetros de garimpo já mapeado.</p>
+    <p>O modelo aprende com o passado, então um garimpo num lugar totalmente novo, sem nada em volta, recebe nota baixa até começar.</p>
     <p>É uma lista de prioridades para olhar a imagem de satélite, não uma prova. Atualizado em ${fmtIso(R.updated)}.</p>`;
 }
 
@@ -1527,7 +1488,6 @@ function chartSeries() {
   const air = {};
   for (const [y, v] of Object.entries(s.airstrips?.novas_por_ano || {})) if (+y > 2017) air[y] = { v };
   return [
-    ['deforestation', defo, 'Floresta perdida', (v) => haTxt(v), 'claro: alertas GLAD do ano ainda sem o número anual'],
     ['mining', mine, 'Garimpo novo', (v) => haTxt(v), ''],
     ['airstrips', air, 'Pistas que surgiram', (v) => `${fmtInt(v)} ${v === 1 ? 'pista' : 'pistas'}`, 'no último ano da janela em que apareceram'],
   ];
@@ -1539,7 +1499,7 @@ function drawCharts() {
   const years = [];
   for (let y = first; y <= NOW_YEAR; y++) years.push(y);
   const W = 320, H = 40, bw = W / years.length;
-  const sel = state.mode === 'history' || state.mode === 'year' ? state.year : null;
+  const sel = state.mode === 'history' ? state.year : null;
   $('#trend-title').textContent = sel ? `Ano a ano, ${sel} em destaque` : 'Ano a ano';
   box.innerHTML = '';
   const NS = 'http://www.w3.org/2000/svg';
@@ -1587,14 +1547,12 @@ function setMode(mode) {
   if (state.mode === mode) return;
   state.mode = mode;
   document.body.dataset.mode = mode;
-  if (mode === 'year') state.year = NOW_YEAR;
   if (mode === 'history') state.follow = true;
   if (mode !== 'radar') state.lastMode = mode;
   $$('#modes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
   $('#radar-go').setAttribute('aria-pressed', String(mode === 'radar'));
   $('#radar-go').textContent = mode === 'radar' ? 'Voltar ao monitoramento' : 'Abrir o radar';
   $('#timeline').hidden = mode !== 'history';
-  $('#cumulative-opt').hidden = mode !== 'history';
   $('#observed').hidden = mode === 'radar';
   $('#radar').hidden = mode !== 'radar';
   $('#trend').hidden = mode === 'radar';
@@ -1625,11 +1583,11 @@ function syncYearUI() {
 
 function syncURL() {
   const q = new URLSearchParams();
-  if (state.mode !== 'week') q.set('modo', state.mode);
+  if (state.mode !== 'recent') q.set('modo', state.mode);
   if (state.tl) q.set('evolucao', `${state.tl.lng.toFixed(4)},${state.tl.lat.toFixed(4)}`);
   if (state.mode === 'history') q.set('ano', state.year);
   const ver = Object.keys(VER).filter((l) => state.on[l]);
-  if (ver.length && (ver.length < 3 || state.on.enforcement)) q.set('ver', ver.map((l) => VER[l]).join(','));
+  if (ver.length && (ver.length < 2 || state.on.enforcement)) q.set('ver', ver.map((l) => VER[l]).join(','));
   const tipos = [...state.airTypes].sort().join(',');
   if (tipos !== '0,regg') q.set('pistas', [...state.airTypes].sort().map((t) => (t === 'reg' ? 'anac' : t === 'regg' ? 'anac-garimpo' : t)).join(','));
   if (state.base !== 'sat') q.set('fundo', state.base);
@@ -1759,16 +1717,16 @@ function yearBounds() {
 }
 
 function setShow(v) {
-  for (const l of ['deforestation', 'mining', 'airstrips']) state.on[l] = v === 'all' || v === l;
+  for (const l of ['mining', 'airstrips']) state.on[l] = v === 'all' || v === l;
   layersChanged();
 }
 
 // 'all', uma camada só, ou '' quando a combinação não é nenhum dos botões
 function showValue() {
-  const on = ['deforestation', 'mining', 'airstrips'].filter((l) => state.on[l]);
-  return on.length === 3 ? 'all' : on.length === 1 ? on[0] : '';
+  const on = ['mining', 'airstrips'].filter((l) => state.on[l]);
+  return on.length === 2 ? 'all' : on.length === 1 ? on[0] : '';
 }
-const VER = { deforestation: 'desmatamento', mining: 'garimpo', airstrips: 'pistas', enforcement: 'fiscalizacao' };
+const VER = { mining: 'garimpo', airstrips: 'pistas', enforcement: 'fiscalizacao' };
 
 function layersChanged() {
   $$('#show button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.show === showValue())));
@@ -1819,7 +1777,7 @@ async function buildOutside() {
 
 function bind() {
   $$('#modes button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
-  $('#radar-go').addEventListener('click', () => setMode(state.mode === 'radar' ? state.lastMode || 'week' : 'radar'));
+  $('#radar-go').addEventListener('click', () => setMode(state.mode === 'radar' ? state.lastMode || 'recent' : 'radar'));
   $$('#basemap button').forEach((b) => b.addEventListener('click', () => setBase(b.dataset.base)));
   $$('#show button').forEach((b) => b.addEventListener('click', () => setShow(b.dataset.show)));
   $$('#legal button').forEach((b) => b.addEventListener('click', () => setLegal(b.dataset.legal)));
@@ -1837,7 +1795,6 @@ function bind() {
     btn.setAttribute('aria-pressed', String(state.radarOn[k]));
     renderRadar();
   }));
-  $('#cumulative').addEventListener('change', (e) => { state.cumulative = e.target.checked; render(); });
   const yr = $('#year');
   yr.addEventListener('input', () => { $('#year-label').textContent = yr.value; });
   yr.addEventListener('change', () => setYear(+yr.value));
@@ -1887,8 +1844,9 @@ function bind() {
   else if (fundo === 'dark') setBase('mapa');
   else if (TL_YEARS.includes(imagem)) pickImage(String(imagem));
   else if (fundo === 's2') pickImage(String(TL_YEARS[TL_YEARS.length - 1]));
-  const modo = q.get('modo');
-  if (modo && MODES.includes(modo) && modo !== 'week') {
+  const modo = OLD_MODES[q.get('modo')] || q.get('modo');
+  if (q.get('modo') === 'year') state.year = NOW_YEAR;
+  if (modo && MODES.includes(modo) && modo !== 'recent') {
     state.mode = '';
     setMode(modo);
     return true;
@@ -1903,8 +1861,8 @@ async function init() {
   state.stats = stats || {};
   state.estados = estados;
   const L = state.manifest.layers || {};
-  $('#updated').textContent = L.deforestation?.alerts_updated
-    ? `Alertas de desmatamento atualizados em ${fmtIso(L.deforestation.alerts_updated)}; garimpo em ${L.mining?.updated ? fmtIso(L.mining.updated) : '–'}.`
+  $('#updated').textContent = L.mining?.updated
+    ? `Garimpo atualizado em ${fmtIso(L.mining.updated)}${L.airstrips?.updated ? `; pistas em ${fmtIso(L.airstrips.updated)}` : ''}.`
     : 'Ainda sem dados publicados.';
   addDataLayers();
   buildImageChips();

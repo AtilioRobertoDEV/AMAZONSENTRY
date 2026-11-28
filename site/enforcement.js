@@ -16,9 +16,8 @@ const ENF = (() => {
   const ymTxt = (t) => `${MONTHS[t % 100 - 1]}/${Math.floor(t / 100)}`;
   const addMonths = (t, n) => { const k = Math.floor(t / 100) * 12 + (t % 100 - 1) + n; return Math.floor(k / 12) * 100 + (k % 12) + 1; };
 
-  // período mostrado, conforme o modo do painel
-  // período mostrado, conforme o modo do painel. O dado do Ibama é mensal: 7 e 30 dias mostram o mês mais
-  // recente, 90 dias os três últimos meses.
+  // período mostrado, conforme o modo do painel. O dado do Ibama é mensal: "mais recente" mostra os três
+  // últimos meses, "ano a ano" o ano da régua e "tudo" a série inteira.
   function period() {
     const last = monthly?.months?.at(-1), first = monthly?.months?.[0];
     if (!last) return null;
@@ -28,15 +27,10 @@ const ENF = (() => {
       if (a > last || b < first) return null;
       return { a, b, txt: state.cumulative ? `de ${ymTxt(a)} a ${ymTxt(b)}` : `em ${y}` };
     }
-    if (state.mode === 'year') {
-      const y = Math.floor(last / 100);
-      return { a: y * 100 + 1, b: last, txt: `em ${y}, até ${ymTxt(last)}` };
-    }
-    if (state.mode === 'quarter') {
-      const a = addMonths(last, -2);
-      return { a, b: last, txt: `de ${ymTxt(a)} a ${ymTxt(last)} (dado mensal)` };
-    }
-    return { a: last, b: last, txt: `em ${ymTxt(last)} (dado mensal, o mês mais recente)` };
+    if (state.mode === 'all') return { a: first, b: last, txt: `de ${ymTxt(first)} a ${ymTxt(last)}` };
+    // "mais recente": os três últimos meses, como o trimestre do garimpo
+    const a = addMonths(last, -2);
+    return { a, b: last, txt: `de ${ymTxt(a)} a ${ymTxt(last)} (dado mensal)` };
   }
 
   // cores conforme o fundo: no satélite (escuro) a mancha clareia no centro; nos fundos claros ela escurece
