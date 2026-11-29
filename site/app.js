@@ -266,7 +266,9 @@ function applyPaint() {
   const m = NEAR.mining;
   // sem lavra autorizada = cheio; com lavra autorizada = só o contorno
   map.setPaintProperty('lyr-mining', 'fill-opacity', ['interpolate', ['linear'], ['zoom'],
-    m - 1, 0, m + 1, ['case', ['==', ['get', 'cls'], 'com'], 0, sat ? 0.6 : 0.75], 14, ['case', ['==', ['get', 'cls'], 'com'], 0, sat ? 0.35 : 0.6]]);
+    m - 1, 0, m + 1, ['case', ['==', ['get', 'cls'], 'com'], 0, sat ? 0.6 : 0.75],
+    // no satélite o preenchimento some antes da escala de 1 km: de perto fica só o contorno e se vê o chão
+    12, ['case', ['==', ['get', 'cls'], 'com'], 0, sat ? 0.22 : 0.65], 13, ['case', ['==', ['get', 'cls'], 'com'], 0, sat ? 0 : 0.6]]);
   map.setPaintProperty('lyr-mining-edge', 'line-opacity', ['interpolate', ['linear'], ['zoom'], m - 1, 0, m + 1, 1]);
   map.setPaintProperty('radar-def-fill', 'fill-opacity', fade(['interpolate', ['linear'], ['get', 'score'], 40, 0, 100, 0.22]));
   map.setPaintProperty('radar-min-fill', 'fill-opacity', fade(['interpolate', ['linear'], ['get', 'score'], 15, 0.04, 80, 0.3]));
