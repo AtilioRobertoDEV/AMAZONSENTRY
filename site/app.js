@@ -249,6 +249,40 @@ function s2rDate() {
     updateBase();
   }, 400);
 }
+// Data da imagem nítida (Esri World Imagery) no centro do mapa: o serviço de metadados da
+// Esri diz, para cada lugar e escala, a data da foto, a fonte (Maxar, Airbus...) e a resolução.
+const ESRI_META = 'https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata/MapServer';
+let esriTimer = null, esriSeq = 0;
+function esriDate() {
+  clearTimeout(esriTimer);
+  if (currentImage().key !== 'hoje') return;
+  esriTimer = setTimeout(async () => {
+    const seq = ++esriSeq;
+    const b = map.getBounds(), c = map.getCenter(), cv = map.getCanvas();
+    const q = new URLSearchParams({ f: 'json', geometry: `${c.lng},${c.lat}`, geometryType: 'esriGeometryPoint', sr: '4326',
+      layers: 'visible', tolerance: '0', returnGeometry: 'false',
+      mapExtent: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(','),
+      imageDisplay: `${cv.clientWidth},${cv.clientHeight},96` });
+    let meta = null;
+    try {
+      const r = await (await fetch(`${ESRI_META}/identify?${q}`)).json();
+      const a = (r.results || [])[0]?.attributes;
+      if (a) {
+        let d = null;
+        const raw = a.SRC_DATE2 ?? a.SRC_DATE;
+        if (typeof raw === 'number' && raw > 1e11) d = new Date(raw);
+        else if (/^\d{8}$/.test(String(raw))) { const t = String(raw); d = new Date(Date.UTC(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8))); }
+        else if (raw && !Number.isNaN(Date.parse(raw))) d = new Date(raw);
+        const res = parseFloat(a.SRC_RES);
+        meta = { date: d && !Number.isNaN(d.getTime()) ? d : null, who: a.NICE_NAME || a.SRC_DESC || '',
+          res: Number.isFinite(res) ? res : null };
+      }
+    } catch { meta = null; }
+    if (seq !== esriSeq) return;
+    state.esriMeta = meta;
+    updateBase();
+  }, 400);
+}
 const fmtDate = (d) => `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 
 function eoxUrl(year) {
@@ -1683,7 +1717,9 @@ function currentImage() {
     const alt = TL_YEARS.find((k) => k > state.imgYear && !state.badYears.has(k));
     return { key: alt || 'hoje', note: `A imagem de ${state.imgYear} está ruim aqui (${why}); mostrando ${alt || 'a atual'}.` };
   }
-  return { key: 'hoje', note: 'Imagem mais nítida (Esri). A data muda de lugar para lugar, às vezes de 1 a 3 anos atrás; para ver o momento atual, use "Recente".' };
+  const em = state.esriMeta;
+  const aqui = em?.date ? ` Aqui a foto é de ${fmtDate(em.date)}${em.who ? ` (${em.who}${em.res ? `, ${nf.format(em.res)} m` : ''})` : ''}.` : '';
+  return { key: 'hoje', note: `Imagem mais nítida (Esri). A data muda de lugar para lugar, às vezes de 1 a 3 anos atrás.${aqui} Para ver o momento atual, use "Recente".` };
 }
 
 function updateBase() {
@@ -1721,7 +1757,7 @@ function updateBase() {
   });
   $('#img-badge').hidden = state.base !== 'sat' || !!state.tl;
   $('#img-year').textContent = s2 ? img.key : IMG_LABEL[img.key];
-  $('#img-src').textContent = s2 ? 'Sentinel-2' : img.key === 'hoje' ? 'Esri'
+  $('#img-src').textContent = s2 ? 'Sentinel-2' : img.key === 'hoje' ? (state.esriMeta?.date ? fmtDate(state.esriMeta.date) : 'Esri')
     : map.getZoom() < S2R_MINZOOM ? 'aproxime' : state.s2rDate ? fmtDate(state.s2rDate) : state.s2rDate === 0 ? 'sem imagem aqui' : 'Sentinel-2';
   const seq = IMG_SEQ.filter((k) => !state.badYears.has(k));
   const i = seq.indexOf(img.key);
@@ -1756,6 +1792,7 @@ function pickImage(key) {
   }
   updateBase();
   s2rDate();
+  esriDate();
   if (!wasSat) { applyPaint(); ENF.paint(); }
   syncURL();
 }
@@ -1888,6 +1925,8 @@ function bind() {
   // a área real de cada camada só é montada quando o mapa chega perto
   map.on('moveend', checkCenterQuality);
   map.on('moveend', s2rDate);
+  map.on('moveend', esriDate);
+  esriDate();
   map.on('zoomend', () => {
     LAYERS.forEach(drawNear);
     $('#legal-zoom').hidden = map.getZoom() >= 7;
