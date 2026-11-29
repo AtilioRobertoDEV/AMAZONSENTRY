@@ -1,0 +1,27 @@
+Live site check 2026-11-29T04:34:27.630Z (Edge headless, 1440x900)
+
+== itaituba
+#wb-count: "3 fotos nítidas, de 2009 a 2017"
+#imgs-wb buttons: 3
+#img-year after 2x prev: "jan 2009"
+preload seconds (from play click): 3.2
+#tl-year at play shot: "ago 2014"
+errors (1):
+  console: Failed to load resource: the server responded with a status of 404 ()
+
+== yanomami
+#wb-count: "Fotos nítidas (Esri)"
+#imgs-wb buttons: 0
+#img-year after 2x prev: "2024"
+preload seconds (from play click): 6.2
+#tl-year at play shot: "mai 2023"
+prevErr1: page.click: Timeout 5000ms exceeded.
+errors (0):
+
+== rio-madeira
+#wb-count: "Fotos nítidas (Esri)"
+#imgs-wb buttons: 0
+#img-year after 2x prev: "2024"
+preload seconds (from play click): 6.7
+#tl-year at play shot: "mai 2021"
+errors (0):
