@@ -1,0 +1,80 @@
+AMAZONSENTRY - selo de data da imagem Esri ("Nítida"), checagem r4 (main d68e1ea)
+Data: 2026-11-29. Site ao vivo, sem parâmetros na URL, base padrão "Nítida", 1440x900 (mapa 1056x900), Edge headless.
+
+RESULTADO: O SELO NÃO MOSTRA DATA EM NENHUM LUGAR. O serviço usado pelo site não existe mais.
+
+1) SERVIÇO DE METADADOS DA ESRI
+--------------------------------
+URL do site (ESRI_META, app.js:254):
+  GET https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata/MapServer?f=json
+  -> HTTP 200, corpo: {"error":{"code":404,"message":"Service World_Imagery_Metadata/MapServer not found ","details":[]}}
+  .../World_Imagery_Metadata/MapServer/identify?... -> mesmo erro 404.
+  (O servidor responde HTTP 200 com erro no JSON, mas o navegador ainda registra
+   "Failed to load resource: 404" no console na primeira chamada.)
+  services.arcgisonline.com/.../World_Imagery_Metadata/MapServer -> "Service not found" também.
+
+O que existe hoje em metadata.maptiles.arcgis.com (lista de serviços ?f=json):
+  só versões datadas: World_Imagery_Metadata_2014_r01 ... World_Imagery_Metadata_2026_r11
+  (+ USA_NAIP_Metadata, World_Imagery_Clarity_Metadata). A mais nova, 2026_r11, diz
+  "World Imagery (Wayback 2026-11-18)". Não há mais um nome fixo "World_Imagery_Metadata".
+
+MELHOR OPÇÃO: o próprio serviço ao vivo World_Imagery agora traz as camadas de metadados.
+  GET https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer?f=json
+  camadas: 0 World Imagery | 1 Low Resolution 15m | 2 High Res 60cm | 3 High Res 30cm | 4 Citations
+           5 "1.9cm Resolution Metadata" (escala 106-0) | 6 3.7cm (212-106) | 7 7.5cm (425-212)
+           8 15cm (850-425) | 9 30cm (1700-850) | 10 60cm (3400-1700) | 11 1.2m (6800-3400)
+           12 2.4m (13500-6800) | 13 4.8m (27000-13500) | 14 9.6m (54000-27000)
+           15 19m (108000-54000) | 16 38m (216000-108000) | 17 75m (432000-216000) | 18 150m (0-432000)
+  (World_Imagery_Metadata_2026_r11 tem as mesmas 14 camadas de escala, com ids 0-13.)
+
+REQUISIÇÃO QUE FUNCIONA (testada, pega só a camada da escala atual):
+  https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/identify?f=json
+    &geometry=-65.0,-9.4&geometryType=esriGeometryPoint&sr=4326
+    &layers=visible:5,6,7,8,9,10,11,12,13,14,15,16,17,18
+    &tolerance=0&returnGeometry=false&mapExtent=-65.05,-9.43,-64.95,-9.37&imageDisplay=1440,900,96
+  -> {"results":[{"layerId":14,"layerName":"9.6m Resolution Metadata","displayFieldName":"NICE_NAME","value":"Vivid",
+      "attributes":{"OBJECTID":"1621435","SRC_DATE":"20240703","SRC_RES":"0.46","SRC_ACC":"5","SAMP_RES":"1.2",
+      "SRC_DESC":"GE01","MinMapLevel":"12","MaxMapLevel":"17","NICE_NAME":"Vivid","DrawOrder":"80",
+      "SRC_DATE2":"7/3/2024","NICE_DESC":"Vantor","BlockName":"Vivid_Standard_BR13_26Q2",
+      "ReleaseName":"Raster Basemaps 2026.R07"}}]}
+  CORS: Access-Control-Allow-Origin: *  (os dois hosts) -> o navegador consegue buscar.
+  Com layers=visible (sem a lista) o World_Imagery devolve também as camadas 0, 1 e 4 (Citations);
+  results[0] seria a camada 0, que ignora a escala - por isso a lista 5-18.
+  Mesmo pedido no 2026_r11 com layers=visible -> só a camada 9 (9.6m), mesmos valores.
+  Longe (mapExtent -66.5,-10.3,-63.5,-8.5) -> camada 18, NICE_NAME "TerraColor NextGen",
+  SRC_DATE "Null", SRC_DATE2 "Null", SRC_RES "15" (correto: nesse zoom a imagem é a TerraColor, sem data).
+
+Atributos (todos vêm como TEXTO, inclusive números):
+  SRC_DATE  = "20240703" (AAAAMMDD)     SRC_DATE2 = "7/3/2024" (M/D/AAAA, formato americano)
+  NICE_NAME = "Vivid" (produto)         NICE_DESC = "Vantor" (fornecedor, ex-Maxar)
+  SRC_DESC  = "GE01" (satélite GeoEye-1) SRC_RES = "0.46" (m)   Sem data: o texto "Null".
+
+Observações para o código (app.js ~254-285), se for corrigir:
+  - trocar ESRI_META para .../World_Imagery/MapServer e layers para visible:5,...,18
+    (ou fixar World_Imagery_Metadata_2026_r11, mas esse nome muda todo mês).
+  - preferir SRC_DATE (AAAAMMDD, já tratado pelo regex) a SRC_DATE2: hoje o código usa
+    SRC_DATE2 ?? SRC_DATE, e "7/3/2024" vai para Date.parse (hora local, formato M/D) -
+    funciona no Brasil, mas em fuso a leste de UTC mostraria o dia anterior.
+  - "Null" já cai em data nula (Date.parse("Null") = NaN), ok.
+  - who: NICE_NAME dá "Vivid"; NICE_DESC dá "Vantor" (talvez melhor para o leitor).
+
+2) SITE AO VIVO (app.js já tem ESRI_META)
+-----------------------------------------
+Local                     Selo (canto sup. esq.)   Nota "Fundo do mapa"         O que a Esri diria (mesma tela)
+Rio Madeira -65,-9.4 z11   Nítida | ESRI (sem data)  sem "Aqui a foto é de..."   3 jul 2024, Vivid/Vantor, 0,46 m (camada 38m)
+Rio Madeira -65,-9.4 z15   Nítida | ESRI (sem data)  sem data                    3 jul 2024, Vivid/Vantor, 0,46 m (camada 2.4m)
+Yanomami -63.6,2.9 z13     Nítida | ESRI (sem data)  sem data                    17 out 2025, Vivid/Vantor, 0,5 m (camada 9.6m)
+Itaituba -55.98,-4.27 z14  Nítida | ESRI (sem data)  sem data                    29 jul 2025, Vivid/Vantor, 0,31 m (camada 4.8m)
+
+Nota mostrada nos 4: "Imagem mais nítida (Esri). A data muda de lugar para lugar, às vezes de 1 a 3
+anos atrás. Para ver o momento atual, use "Recente". Em "Tudo", a imagem muda junto com o ano da régua."
+state.esriMeta = null nos 4.
+
+Rede metadata.maptiles.arcgis.com: 1 pedido do site por tela, .../World_Imagery_Metadata/MapServer/identify,
+  HTTP 200, ACAO *, corpo {"error":{"code":404,...not found}}. Nenhuma falha de rede/CORS.
+Console: "Failed to load resource: the server responded with a status of 404 ()" (1x, primeira tela);
+  nenhum outro erro.
+(O 2o pedido listado em shots.json, ao 2026_r11, é do script de teste, não do site.)
+
+Arquivos: <local>.png (tela inteira), <local>_badge.png (selo), <local>_nota.png (painel "Imagem de satélite"
+com a nota), shots.json (dados brutos, inclusive a resposta de World_Imagery e 2026_r11 para a tela exata).
