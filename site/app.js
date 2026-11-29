@@ -251,7 +251,8 @@ function s2rDate() {
 }
 // Data da imagem nítida (Esri World Imagery) no centro do mapa: o serviço de metadados da
 // Esri diz, para cada lugar e escala, a data da foto, a fonte (Maxar, Airbus...) e a resolução.
-const ESRI_META = 'https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata/MapServer';
+// (camadas 5 a 18 do próprio World_Imagery, uma por faixa de escala)
+const ESRI_META = 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer';
 let esriTimer = null, esriSeq = 0;
 function esriDate() {
   clearTimeout(esriTimer);
@@ -260,7 +261,7 @@ function esriDate() {
     const seq = ++esriSeq;
     const b = map.getBounds(), c = map.getCenter(), cv = map.getCanvas();
     const q = new URLSearchParams({ f: 'json', geometry: `${c.lng},${c.lat}`, geometryType: 'esriGeometryPoint', sr: '4326',
-      layers: 'visible', tolerance: '0', returnGeometry: 'false',
+      layers: 'visible:5,6,7,8,9,10,11,12,13,14,15,16,17,18', tolerance: '0', returnGeometry: 'false',
       mapExtent: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(','),
       imageDisplay: `${cv.clientWidth},${cv.clientHeight},96` });
     let meta = null;
@@ -269,12 +270,10 @@ function esriDate() {
       const a = (r.results || [])[0]?.attributes;
       if (a) {
         let d = null;
-        const raw = a.SRC_DATE2 ?? a.SRC_DATE;
-        if (typeof raw === 'number' && raw > 1e11) d = new Date(raw);
-        else if (/^\d{8}$/.test(String(raw))) { const t = String(raw); d = new Date(Date.UTC(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8))); }
-        else if (raw && !Number.isNaN(Date.parse(raw))) d = new Date(raw);
+        const t = String(a.SRC_DATE ?? '');   // AAAAMMDD, ou "Null" de longe
+        if (/^\d{8}$/.test(t)) d = new Date(Date.UTC(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8)));
         const res = parseFloat(a.SRC_RES);
-        meta = { date: d && !Number.isNaN(d.getTime()) ? d : null, who: a.NICE_NAME || a.SRC_DESC || '',
+        meta = { date: d && !Number.isNaN(d.getTime()) ? d : null, who: [a.NICE_DESC, a.NICE_NAME].filter((v) => v && v !== 'Null').join(' '),
           res: Number.isFinite(res) ? res : null };
       }
     } catch { meta = null; }
