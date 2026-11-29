@@ -211,16 +211,23 @@ map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'top-right');
 // de ~110 km, e 4% na cena pode ser 100% em cima do garimpo.)
 const S2R = 'https://sentinel.arcgis.com/arcgis/rest/services/Sentinel2/ImageServer';
 const S2R_DAYS = 90, S2R_CLOUD = 0.3, S2R_MINZOOM = 9.5;   // de longe o serviço só tem visões gerais antigas
+// cor fixa (vermelho, verde, azul do L1C: refletância x 10000 + 1000). O "Natural Color with DRA"
+// estica cada quadrado separado e deixa o mapa em xadrez.
+const S2R_RENDER = { rasterFunction: 'Stretch', rasterFunctionArguments: { StretchType: 5, Min: 0, Max: 255, DRA: false,
+  Statistics: [[1250, 3200, 0, 0], [1500, 3000, 0, 0], [1750, 3000, 0, 0]],
+  Raster: { rasterFunction: 'ExtractBand', rasterFunctionArguments: { BandIDs: [3, 2, 1] } },
+  UseGamma: true, Gamma: [1.3, 1.3, 1.3] }, outputPixelType: 'U8', variableName: 'Raster' };
 function s2rWhere() {
   const since = new Date(Date.now() - S2R_DAYS * 864e5).toISOString().slice(0, 10);
-  return `cloudcover <= ${S2R_CLOUD} AND acquisitiondate >= date '${since}'`;
+  // cenas "Cloned" sem recenttiles vêm vazias, e o servidor não passa para a próxima
+  return `cloudcover <= ${S2R_CLOUD} AND acquisitiondate >= date '${since}' AND (datatype_format <> 'Cloned' OR recenttiles = 'Yes')`;
 }
 function s2rUrl() {
   const mosaic = { mosaicMethod: 'esriMosaicAttribute', sortField: 'cloudcover', sortValue: '0',
     ascending: true, mosaicOperation: 'MT_FIRST', where: s2rWhere() };
   return `${S2R}/exportImage?f=image&format=jpgpng&bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512`
     + `&mosaicRule=${encodeURIComponent(JSON.stringify(mosaic))}`
-    + `&renderingRule=${encodeURIComponent(JSON.stringify({ rasterFunction: 'Natural Color with DRA' }))}`;
+    + `&renderingRule=${encodeURIComponent(JSON.stringify(S2R_RENDER))}`;
 }
 // data da cena que aparece no centro do mapa
 let s2rTimer = null;
@@ -326,7 +333,12 @@ function applyPaint() {
 // nas propostas novas o satélite fica um pouco mais escuro e menos saturado, para os dados lerem sem brilho
 function dimSat() {
   const dim = VISUAL.on();
-  for (const id of ['base-sat', 'base-s2r', ...TL_YEARS.map((y) => `base-s2-${y}`)]) {
+  if (map.getLayer('base-s2r')) {   // a recente já vem mais apagada: só um pouco de contraste
+    map.setPaintProperty('base-s2r', 'raster-contrast', 0.22);
+    map.setPaintProperty('base-s2r', 'raster-brightness-max', dim ? 0.88 : 1);
+    map.setPaintProperty('base-s2r', 'raster-saturation', dim ? -0.15 : 0.05);
+  }
+  for (const id of ['base-sat', ...TL_YEARS.map((y) => `base-s2-${y}`)]) {
     if (!map.getLayer(id)) continue;
     map.setPaintProperty(id, 'raster-brightness-max', dim ? 0.72 : 1);
     map.setPaintProperty(id, 'raster-saturation', dim ? -0.4 : 0);
@@ -1660,7 +1672,7 @@ function currentImage() {
   }
   if (state.imgYear === 'recente') {
     const d = state.s2rDate;
-    const when = map.getZoom() < S2R_MINZOOM ? 'Aproxime o mapa (escala de 2 km) para ver a imagem recente; de longe fica a nítida.'
+    const when = map.getZoom() < S2R_MINZOOM ? 'Aproxime o mapa (escala de 10 km ou menos) para ver a imagem recente; de longe fica a nítida.'
       : d ? `Aqui a imagem é de ${fmtDate(d)}.` : d === 0 ? `Aqui não há imagem limpa nos últimos ${Math.round(S2R_DAYS / 30)} meses; fica a nítida.` : '';
     return { key: 'recente', note: `Imagem Sentinel-2 com menos nuvem dos últimos ${Math.round(S2R_DAYS / 30)} meses, atualizada sozinha. `
       + `Menos nítida (10 m): mostra garimpo e pista, não máquinas. ${when}` };
