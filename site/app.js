@@ -206,15 +206,17 @@ map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'top-right');
 
 // Imagem mais recente: cenas Sentinel-2 do serviço "Sentinel-2 Views" da Esri (dados
 // Copernicus, grátis e sem chave). A cada pedido o servidor monta o mosaico na hora com
-// a cena sem nuvem mais nova de cada lugar, então a imagem se renova sozinha.
+// a cena com menos nuvem dos últimos 3 meses em cada lugar, então a imagem se renova sozinha.
+// (Pegar só a mais nova traz nuvem quase sempre: a nuvem do serviço é a da cena inteira,
+// de ~110 km, e 4% na cena pode ser 100% em cima do garimpo.)
 const S2R = 'https://sentinel.arcgis.com/arcgis/rest/services/Sentinel2/ImageServer';
-const S2R_DAYS = 120, S2R_CLOUD = 0.1, S2R_MINZOOM = 8;
+const S2R_DAYS = 90, S2R_CLOUD = 0.3, S2R_MINZOOM = 9.5;   // de longe o serviço só tem visões gerais antigas
 function s2rWhere() {
   const since = new Date(Date.now() - S2R_DAYS * 864e5).toISOString().slice(0, 10);
   return `cloudcover <= ${S2R_CLOUD} AND acquisitiondate >= date '${since}'`;
 }
 function s2rUrl() {
-  const mosaic = { mosaicMethod: 'esriMosaicAttribute', sortField: 'acquisitiondate', sortValue: '2100/01/01',
+  const mosaic = { mosaicMethod: 'esriMosaicAttribute', sortField: 'cloudcover', sortValue: '0',
     ascending: true, mosaicOperation: 'MT_FIRST', where: s2rWhere() };
   return `${S2R}/exportImage?f=image&format=jpgpng&bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512`
     + `&mosaicRule=${encodeURIComponent(JSON.stringify(mosaic))}`
@@ -232,8 +234,10 @@ function s2rDate() {
       inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'acquisitiondate,cloudcover', returnGeometry: 'false' });
     try {
       const r = await (await fetch(`${S2R}/query?${q}`)).json();
-      const ds = (r.features || []).map((f) => f.attributes.acquisitiondate).filter(Number.isFinite);
-      state.s2rDate = ds.length ? new Date(Math.max(...ds)) : 0;
+      // a mesma regra do mosaico: a cena com menos nuvem (no empate, a mais nova)
+      const fs = (r.features || []).map((f) => f.attributes).filter((a) => Number.isFinite(a.acquisitiondate))
+        .sort((a, b) => (a.cloudcover - b.cloudcover) || (b.acquisitiondate - a.acquisitiondate));
+      state.s2rDate = fs.length ? new Date(fs[0].acquisitiondate) : 0;
     } catch { state.s2rDate = null; }
     updateBase();
   }, 400);
@@ -1656,9 +1660,9 @@ function currentImage() {
   }
   if (state.imgYear === 'recente') {
     const d = state.s2rDate;
-    const when = map.getZoom() < S2R_MINZOOM ? 'Aproxime o mapa para ver a imagem recente.'
-      : d ? `Aqui a imagem é de ${fmtDate(d)}.` : d === 0 ? `Aqui não há imagem sem nuvem nos últimos ${Math.round(S2R_DAYS / 30)} meses.` : '';
-    return { key: 'recente', note: `Imagem Sentinel-2 mais recente sem nuvem (até ${Math.round(S2R_DAYS / 30)} meses), atualizada sozinha. `
+    const when = map.getZoom() < S2R_MINZOOM ? 'Aproxime o mapa (escala de 2 km) para ver a imagem recente; de longe fica a nítida.'
+      : d ? `Aqui a imagem é de ${fmtDate(d)}.` : d === 0 ? `Aqui não há imagem limpa nos últimos ${Math.round(S2R_DAYS / 30)} meses; fica a nítida.` : '';
+    return { key: 'recente', note: `Imagem Sentinel-2 com menos nuvem dos últimos ${Math.round(S2R_DAYS / 30)} meses, atualizada sozinha. `
       + `Menos nítida (10 m): mostra garimpo e pista, não máquinas. ${when}` };
   }
   if (state.imgYear) {
@@ -1682,14 +1686,11 @@ function updateBase() {
   if (img.key === 'recente' && !map.getLayer('base-s2r')) {
     map.addSource('s2r', { type: 'raster', tiles: [s2rUrl()], tileSize: 512, maxzoom: 15,
       attribution: 'Sentinel-2 recente: dados Copernicus, serviço <a href="https://www.arcgis.com/home/item.html?id=fd61b9e0c69c4e14bebd50a9a968348c">Sentinel-2 Views</a> (Esri)' });
-    map.addLayer({ id: 'base-s2r', type: 'raster', source: 's2r', minzoom: S2R_MINZOOM - 0.5,
+    map.addLayer({ id: 'base-s2r', type: 'raster', source: 's2r', minzoom: S2R_MINZOOM,
       paint: { 'raster-fade-duration': 150 } }, 'fora-fill');
     dimSat();
   }
   if (map.getLayer('base-s2r')) map.setLayoutProperty('base-s2r', 'visibility', img.key === 'recente' ? 'visible' : 'none');
-  // de longe a recente não carrega e fica a nítida; de perto a nítida só aparece apagada nos buracos sem cena recente
-  map.setPaintProperty('base-sat', 'raster-opacity', img.key === 'recente'
-    ? ['interpolate', ['linear'], ['zoom'], S2R_MINZOOM - 0.5, 1, S2R_MINZOOM, 0.25] : 1);
   for (const y of TL_YEARS) if (map.getLayer(`base-s2-${y}`)) map.setLayoutProperty(`base-s2-${y}`, 'visibility', img.key === y ? 'visible' : 'none');
   const vis = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
   vis('base-mapa', img.key === 'mapa');
@@ -1709,7 +1710,7 @@ function updateBase() {
   $('#img-badge').hidden = state.base !== 'sat' || !!state.tl;
   $('#img-year').textContent = s2 ? img.key : IMG_LABEL[img.key];
   $('#img-src').textContent = s2 ? 'Sentinel-2' : img.key === 'hoje' ? 'Esri'
-    : state.s2rDate && map.getZoom() >= S2R_MINZOOM ? fmtDate(state.s2rDate) : 'Sentinel-2';
+    : map.getZoom() < S2R_MINZOOM ? 'aproxime' : state.s2rDate ? fmtDate(state.s2rDate) : state.s2rDate === 0 ? 'sem imagem aqui' : 'Sentinel-2';
   const seq = IMG_SEQ.filter((k) => !state.badYears.has(k));
   const i = seq.indexOf(img.key);
   $('#img-prev').disabled = i <= 0;
