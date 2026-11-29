@@ -75,15 +75,27 @@ const WB = (() => {
     if (!cache.has(key)) {
       const job = (async () => {
         const rels = await config();
+        // pede o tilemap de várias versões de uma vez (uma por uma demorava demais onde a
+        // foto mudou muitas vezes); as que caem dentro de um pulo são descartadas
+        const W = 10;
+        const sel = new Map();   // índice -> índice da versão de onde vem o quadrado (-1: não tem)
+        const ask = (k) => json(`${TILEMAP}/${rels[k].rel}/${z}/${tile.y}/${tile.x}`).then((tm) => {
+          if (!tm?.data?.[0]) return -1;
+          const s = tm.select?.[0];
+          const j = s ? rels.findIndex((r) => r.rel === s) : k;
+          return j < k ? k : j;
+        }, () => -1);
         const found = [];
         let i = 0;
         while (i < rels.length && found.length < 80) {
-          let tm;
-          try { tm = await json(`${TILEMAP}/${rels[i].rel}/${z}/${tile.y}/${tile.x}`); } catch { break; }
-          if (!tm?.data?.[0]) break;
-          const sel = tm.select?.[0];
-          let j = sel ? rels.findIndex((r) => r.rel === sel) : i;
-          if (j < i) j = i;
+          if (!sel.has(i)) {
+            const ks = [];
+            for (let k = i; k < Math.min(rels.length, i + W); k++) if (!sel.has(k)) ks.push(k);
+            const js = await Promise.all(ks.map(ask));
+            ks.forEach((k, n) => sel.set(k, js[n]));
+          }
+          const j = sel.get(i);
+          if (j < 0) break;
           found.push(rels[j]);
           i = j + 1;
         }
