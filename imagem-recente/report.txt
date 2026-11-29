@@ -1,0 +1,95 @@
+TESTE DA OPÇÃO "IMAGEM RECENTE" (Sentinel-2 Views da Esri) - branch imagem-recente @ 1df8982
+Data do teste: 29/11/2026. Dados do site: branch data (origin/data) extraída em site/data. Servidor local python -m http.server.
+Navegador: Edge headless (playwright-core, channel msedge), 1440x900, deviceScaleFactor 1, 8 s + espera de "idle" após cada map.jumpTo.
+
+================================================================
+1) SERVIÇO https://sentinel.arcgis.com/arcgis/rest/services/Sentinel2/ImageServer
+================================================================
+a) ?f=json -> HTTP 200 application/json, SEM token (nenhum erro, nenhum pedido de autenticação).
+   currentVersion 10.81; capabilities "Image,Metadata,Catalog,Mensuration"; exportTilesAllowed=false
+   minScale=0, maxScale=0 (sem limite de escala declarado)
+   maxImageWidth=4000, maxImageHeight=4000; maxRecordCount=2000; maxMosaicImageCount=50; maxDownloadImageCount=50
+   pixelSizeX/Y=10; spatialReference 102100 (3857); defaultResamplingMethod Bilinear
+   allowedMosaicMethods: ByAttribute,Seamline,NorthWest,Center,LockRaster,Nadir,Viewpoint,None
+   defaultMosaicMethod ByAttribute, sortField "best", sortValue 0, ascending; mosaicOperator First
+   timeInfo: startTimeField=endTimeField="acquisitiondate"
+   descrição: "...consists of imagery collected within the past 14 months", atualizado diariamente.
+   copyrightText: "Source: Esri, European Commission, European Space Agency, Amazon Web Services"
+   Campos (nome, tipo):
+     objectid OID | name String | minps Double | maxps Double | lowps Double | highps Double
+     category Integer (1=Primary, 2=Overview, ...) | productname String | shape Geometry
+     acquisitiondate esriFieldTypeDate      <- campo de data
+     cloudcover esriFieldTypeDouble         <- nuvem, FRAÇÃO 0..1 (0.0466 = 4,66 %), por cena/granulo (~110 km)
+     tileurl, tile_id, tilename String | q, best Integer | datatype_format, datastripid String
+     syncdatetime Date | scene_cloud Double | dateupdated Integer | recenttiles String
+   rasterFunctionInfos: Natural Color with DRA, Agriculture with DRA, Bathymetric with DRA, Color Infrared with DRA,
+     Short-wave Infrared with DRA, Geology with DRA, Natural Color, Agriculture, Bathymetric, Geology,
+     Short-wave Infrared, Color Infrared, NDVI Colormap, NDMI Colorized, Normalized Burn Ratio,
+     Normalized Difference Built-Up Index (NDBI), NDVI Raw, NDVI - VRE only Raw, NDVI - with VRE Raw,
+     NDWI Raw, NDWI - with VRE Raw, None
+   Produto: L1C (topo da atmosfera), ex.: S2B_MSIL1C_20261123T143649_N0513_R096_T20LKQ_...
+
+b) query (cloudcover <= 0.1 AND acquisitiondate >= date '2026-08-01', ponto -65.0,-9.4) -> HTTP 200 JSON, funciona.
+   16 cenas, todas do granulo 20LKQ (exceededTransferLimit ausente). Obs.: veio geometria mesmo com returnGeometry=false
+   (resposta ~11 KB por isso).
+     2026-08-05 0.0748 | 08-10 0.0015 | 08-12 0.0009 | 08-15 0.0001 | 08-20 0.0363 | 08-22 0     | 08-30 0.0035
+     09-04 0.0549      | 09-09 0.0445 | 09-11 0.0038 | 09-21 0.0055 | 09-24 0.0001 | 10-11 0.0173 | 10-14 0.0738
+     11-10 0.0239      | 11-23 0.0466 (mais recente)
+   Itens Primary têm minps 0 / maxps 150 (m). Os Overviews (category 2) têm minps 150 / maxps 300,
+   acquisitiondate 2018-09-25 e cloudcover NULL -> o filtro "where" os exclui.
+
+c) exportImage com o mosaicRule/renderingRule pedidos (bbox 3857, 512x512, jpgpng, f=image):
+   ~5 km   -> HTTP 200 image/jpeg 28.947 B, imagem real (garimpo visível), mas com nuvens/névoa
+   ~20 km  -> HTTP 200 image/jpeg 43.174 B, imagem real, mas com nuvens (cena de 23/11, nuvem 4,66 % no granulo)
+   ~30/40/50/75 km -> 200 image/jpeg, 100 % opaca (60 km veio PNG 98,5 % opaca)
+   ~90/110/130 km  -> 200 image/png 1.096 B, TOTALMENTE TRANSPARENTE
+   ~150 km e ~400 km -> 200 image/png 1.096 B, totalmente transparente (sem imagem)
+   Limite: ~150 m/pixel (pixel em unidades 3857). Acima disso o serviço só usa os Overviews, que o "where" exclui.
+   Sem o "where" (ou com o mosaico padrão "best") o pedido de 150 km devolve imagem (os overviews de 2018).
+   Nenhum erro HTTP em nenhum pedido.
+
+================================================================
+2/3) SITE (branch imagem-recente) - prints em imagem-recente/*.png
+================================================================
+Nota: nas telas o mapa usa tileSize 512, então zoom do mapa z pede ~156543/2^z m/px.
+ a_rio_madeira_z11.png (-65.0,-9.4 z11, ?imagem=recente): 9 exportImage, 9 JPEG 200. Rótulo "Recente 23 NOV 2026".
+    Imagem real, mas cheia de nuvem/névoa e com emendas visíveis entre tiles (o DRA estica a cor por tile).
+ a_rio_madeira_z11_nitida_sem_param.png (sem parâmetro, "Nítida" Esri): imagem limpa, quase sem nuvem. Para comparar.
+ b_rio_madeira_z13.png (z13): 9 JPEG 200. Garimpo visível em 10 m, mas nuvens por cima e uma emenda vertical forte
+    entre tiles (diferença de brilho).
+ c_yanomami_z11.png (-63.6,2.9 z11): query devolveu 0 cenas (327 B); os 9 exportImage vieram PNG transparente de 1.096 B.
+    Nota diz "Aqui não há imagem sem nuvem nos últimos 4 meses". Fica só a Nítida a 25 % de opacidade:
+    tela quase marrom/preta, inútil (não volta para a Nítida cheia quando não há cena).
+ d_tapajos_itaituba_z11.png (-55.9,-6.3 z11): 8 exportImage (6 JPEG, 2 PNG parciais). "25 OUT 2026".
+    Colcha de retalhos: um bloco de tiles com cena nublada e o resto quase preto/escuro; emendas retas bem visíveis.
+ e_rio_madeira_z7.png (z7): 0 pedidos ao Sentinel (camada tem minzoom 7,5). Mostra a Nítida cheia. OK.
+    Detalhe: o rótulo embaixo de "Recente" diz "SENTINEL-2" mas o que aparece é a Esri.
+ Extras para achar o limite de zoom:
+ x_rio_madeira_z8.png   -> 9 PNG transparentes; tela escura (Nítida a 25 %), mas rótulo diz "23 NOV 2026"
+ x_rio_madeira_z8_5.png -> 12 PNG transparentes; idem
+ x_rio_madeira_z9.png   -> 9 PNG transparentes; idem
+ x_rio_madeira_z9_5.png -> 15 JPEG + 1 PNG: imagem aparece (nublada, emendas)
+ x_rio_madeira_z10.png / z10_5.png -> todos JPEG, imagem aparece
+ Console: nenhum erro de JS; só um 404 do /favicon.ico (servidor local). Nenhuma requisição ao sentinel.arcgis.com
+ falhou (sem requestfailed, sem status != 200). CORS ok.
+
+================================================================
+CONCLUSÕES / SUGESTÕES
+================================================================
+1. Funciona sem chave e sem erro, mas "a mais recente" quase sempre traz nuvem: cloudcover é do granulo inteiro
+   (~110 km), então 4 % de nuvem no granulo pode ser 100 % em cima do garimpo. A Nítida fica bem melhor nos 3 lugares.
+2. Ordenar por menos nuvem em vez de mais recente resolve muito: mosaicRule com sortField "cloudcover",
+   sortValue "0", ascending true (mesmo where). Ver export/export_rio_madeira_20km_menos_nuvem.jpg e
+   export/export_tapajos_20km_menos_nuvem.jpg: imagens limpas, sem nuvem. Custo: a data passa a ser a da cena
+   com menos nuvem (no Madeira, 22/08/2026, cloudcover 0), não a última. A data mostrada (s2rDate usa a MAIOR data)
+   precisaria seguir a mesma regra (pegar a de menor cloudcover).
+3. Emendas entre tiles: "Natural Color with DRA" estica o contraste por pedido (por tile). "Natural Color" sem DRA
+   não tem esse problema, mas fica lavada/esverdeada (L1C sem correção atmosférica) - ver
+   export/export_rio_madeira_20km_NaturalColor_semDRA.jpg. Alternativa: manter DRA e aceitar as emendas, ou um
+   renderingRule com stretch fixo (função Stretch com min/max fixos sobre "Natural Color").
+4. S2R_MINZOOM = 8 está baixo: de z8 a z9 o serviço devolve só PNG vazio (limite ~150 m/px) e a tela fica escura,
+   com rótulo de data. Subir para 9.5 (ou 10 por segurança) e a camada minzoom junto.
+5. Onde não há cena (Yanomami, nublado o ano todo), voltar a Nítida para opacidade 1 em vez de 0.25.
+6. O rótulo "SENTINEL-2" em zoom baixo deveria dizer Esri/Nítida, porque é isso que aparece.
+
+Arquivos: imagem-recente/*.png (prints do site), imagem-recente/export/* (exportImage cru), este report.txt.
