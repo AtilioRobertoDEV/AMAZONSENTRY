@@ -1,0 +1,134 @@
+{
+ "name": "a_rio_madeira_z11",
+ "zoom": 11,
+ "center": [
+  -65,
+  -9.4
+ ],
+ "badge": "Nítida | 3 jul 2024",
+ "note": "Imagem mais nítida (Esri). A data muda de lugar para lugar, às vezes de 1 a 3 anos atrás. Aqui a foto é de 3 jul 2024 (Vantor Vivid, 0,46 m). Para ver o momento atual, use \"Recente\". Em \"Tudo\", a imagem muda junto com o ano da régua.",
+ "esriMeta": "{\"date\":\"2024-07-03T00:00:00.000Z\",\"who\":\"Vantor Vivid\",\"res\":0.46}",
+ "identifyQuery": "f=json&geometry=-65%2C-9.4&geometryType=esriGeometryPoint&sr=4326&layers=visible&tolerance=0&returnGeometry=false&mapExtent=-65.18127441406392%2C-9.552386964330978%2C-64.81872558593899%2C-9.247545909726426&imageDisplay=1056%2C900%2C96",
+ "alt": {
+  "r11": [
+   "L11 38m Resolution Metadata: 20240703 / 7/3/2024 Vivid 0.46m lvl 12-17"
+  ],
+  "live": [
+   "L0 World Imagery: 20240703 / 7/3/2024 Vivid 0.46m lvl 12-17",
+   "L1 Low Resolution 15m Imagery: Null / Null TerraColor NextGen 15m lvl 0-11",
+   "L4 Citations: 20240703 /  Vivid 0.46m lvl undefined-undefined",
+   "L4 Citations: Null /  TerraColor NextGen 15m lvl undefined-undefined",
+   "L16 38m Resolution Metadata: 20240703 / 7/3/2024 Vivid 0.46m lvl 12-17"
+  ]
+ },
+ "metadataRequests": [
+  {
+   "status": 200,
+   "acao": "*",
+   "url": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r11/MapServer/identify?f=json&geometry=-65%2C-9.4&geometryType=esriGeometryPoint&sr=4326&layers=visible&tolerance=0&returnGeometry=false&mapExtent=-65.18127441406392%2C-9.552",
+   "body": "{\"results\":[{\"layerId\":11,\"layerName\":\"38m Resolution Metadata\",\"displayFieldName\":\"NICE_NAME\",\"value\":\"Vivid\",\"attributes\":{\"OBJECTID\":\"1621435\",\"SHAPE\":\"Polygon\",\"Shape_Length\":\"278735.171436\",\"Shape_Area\":\"615920928\",\"SRC_DATE\":\"20240703\",\"SRC_RES\":\"0.46\",\"SRC_ACC\":\"5\",\"SAMP_RES\":\"1.2\",\"SRC_DESC\""
+  }
+ ],
+ "consoleErrors": [
+  "error: Failed to load resource: the server responded with a status of 404 ()"
+ ]
+}
+{
+ "name": "b_rio_madeira_z15",
+ "zoom": 15,
+ "center": [
+  -65,
+  -9.4
+ ],
+ "badge": "Nítida | 3 jul 2024",
+ "note": "Imagem mais nítida (Esri). A data muda de lugar para lugar, às vezes de 1 a 3 anos atrás. Aqui a foto é de 3 jul 2024 (Vantor Vivid, 0,46 m). Para ver o momento atual, use \"Recente\". Em \"Tudo\", a imagem muda junto com o ano da régua.",
+ "esriMeta": "{\"date\":\"2024-07-03T00:00:00.000Z\",\"who\":\"Vantor Vivid\",\"res\":0.46}",
+ "identifyQuery": "f=json&geometry=-65%2C-9.4&geometryType=esriGeometryPoint&sr=4326&layers=visible&tolerance=0&returnGeometry=false&mapExtent=-65.0113296508803%2C-9.4095261627362%2C-64.98867034912263%2C-9.39047357505278&imageDisplay=1056%2C900%2C96",
+ "alt": {
+  "r11": [
+   "L7 2.4m Resolution Metadata: 20240703 / 7/3/2024 Vivid 0.46m lvl 12-17"
+  ],
+  "live": [
+   "L0 World Imagery: 20240703 / 7/3/2024 Vivid 0.46m lvl 12-17",
+   "L1 Low Resolution 15m Imagery: Null / Null TerraColor NextGen 15m lvl 0-11",
+   "L4 Citations: 20240703 /  Vivid 0.46m lvl undefined-undefined",
+   "L4 Citations: Null /  TerraColor NextGen 15m lvl undefined-undefined",
+   "L12 2.4m Resolution Metadata: 20240703 / 7/3/2024 Vivid 0.46m lvl 12-17"
+  ]
+ },
+ "metadataRequests": [
+  {
+   "status": 200,
+   "acao": "*",
+   "url": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r11/MapServer/identify?f=json&geometry=-65%2C-9.4&geometryType=esriGeometryPoint&sr=4326&layers=visible&tolerance=0&returnGeometry=false&mapExtent=-65.0113296508803%2C-9.4095",
+   "body": "{\"results\":[{\"layerId\":7,\"layerName\":\"2.4m Resolution Metadata\",\"displayFieldName\":\"NICE_NAME\",\"value\":\"Vivid\",\"attributes\":{\"OBJECTID\":\"1621435\",\"SHAPE\":\"Polygon\",\"Shape_Length\":\"278735.171436\",\"Shape_Area\":\"615920928\",\"SRC_DATE\":\"20240703\",\"SRC_RES\":\"0.46\",\"SRC_ACC\":\"5\",\"SAMP_RES\":\"1.2\",\"SRC_DESC\""
+  }
+ ],
+ "consoleErrors": []
+}
+{
+ "name": "c_yanomami_z13",
+ "zoom": 13,
+ "center": [
+  -63.6,
+  2.9
+ ],
+ "badge": "Nítida | 17 out 2025",
+ "note": "Imagem mais nítida (Esri). A data muda de lugar para lugar, às vezes de 1 a 3 anos atrás. Aqui a foto é de 17 out 2025 (Vantor Vivid, 0,5 m). Para ver o momento atual, use \"Recente\". Em \"Tudo\", a imagem muda junto com o ano da régua.",
+ "esriMeta": "{\"date\":\"2025-10-17T00:00:00.000Z\",\"who\":\"Vantor Vivid\",\"res\":0.5}",
+ "identifyQuery": "f=json&geometry=-63.6%2C2.9&geometryType=esriGeometryPoint&sr=4326&layers=visible&tolerance=0&returnGeometry=false&mapExtent=-63.64531860351548%2C2.8614249986016773%2C-63.55468139648403%2C2.9385736858080094&imageDisplay=1056%2C900%2C96",
+ "alt": {
+  "r11": [
+   "L9 9.6m Resolution Metadata: 20251017 / 10/17/2025 Vivid 0.5m lvl 12-17"
+  ],
+  "live": [
+   "L0 World Imagery: 20251017 / 10/17/2025 Vivid 0.5m lvl 12-17",
+   "L1 Low Resolution 15m Imagery: Null / Null TerraColor NextGen 15m lvl 0-11",
+   "L4 Citations: 20251017 /  Vivid 0.5m lvl undefined-undefined",
+   "L4 Citations: Null /  TerraColor NextGen 15m lvl undefined-undefined",
+   "L14 9.6m Resolution Metadata: 20251017 / 10/17/2025 Vivid 0.5m lvl 12-17"
+  ]
+ },
+ "metadataRequests": [
+  {
+   "status": 200,
+   "acao": "*",
+   "url": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r11/MapServer/identify?f=json&geometry=-63.6%2C2.9&geometryType=esriGeometryPoint&sr=4326&layers=visible&tolerance=0&returnGeometry=false&mapExtent=-63.64531860351548%2C2.861",
+   "body": "{\"results\":[{\"layerId\":9,\"layerName\":\"9.6m Resolution Metadata\",\"displayFieldName\":\"NICE_NAME\",\"value\":\"Vivid\",\"attributes\":{\"OBJECTID\":\"1052794\",\"SHAPE\":\"Polygon\",\"Shape_Length\":\"48331.362969\",\"Shape_Area\":\"89856764.5\",\"SRC_DATE\":\"20251017\",\"SRC_RES\":\"0.5\",\"SRC_ACC\":\"5\",\"SAMP_RES\":\"1.2\",\"SRC_DESC\":"
+  }
+ ],
+ "consoleErrors": []
+}
+{
+ "name": "d_itaituba_z14",
+ "zoom": 14,
+ "center": [
+  -55.98,
+  -4.27
+ ],
+ "badge": "Nítida | 29 jul 2025",
+ "note": "Imagem mais nítida (Esri). A data muda de lugar para lugar, às vezes de 1 a 3 anos atrás. Aqui a foto é de 29 jul 2025 (Vantor Vivid, 0,31 m). Para ver o momento atual, use \"Recente\". Em \"Tudo\", a imagem muda junto com o ano da régua.",
+ "esriMeta": "{\"date\":\"2025-07-29T00:00:00.000Z\",\"who\":\"Vantor Vivid\",\"res\":0.31}",
+ "identifyQuery": "f=json&geometry=-55.98%2C-4.27&geometryType=esriGeometryPoint&sr=4326&layers=visible&tolerance=0&returnGeometry=false&mapExtent=-56.00265930176026%2C-4.289258057979396%2C-55.95734069824498%2C-4.250741458709626&imageDisplay=1056%2C900%2C96",
+ "alt": {
+  "r11": [
+   "L8 4.8m Resolution Metadata: 20250729 / 7/29/2025 Vivid 0.31m lvl 12-17"
+  ],
+  "live": [
+   "L0 World Imagery: 20250729 / 7/29/2025 Vivid 0.31m lvl 12-17",
+   "L1 Low Resolution 15m Imagery: Null / Null TerraColor NextGen 15m lvl 0-11",
+   "L4 Citations: 20250729 /  Vivid 0.31m lvl undefined-undefined",
+   "L4 Citations: Null /  TerraColor NextGen 15m lvl undefined-undefined",
+   "L13 4.8m Resolution Metadata: 20250729 / 7/29/2025 Vivid 0.31m lvl 12-17"
+  ]
+ },
+ "metadataRequests": [
+  {
+   "status": 200,
+   "acao": "*",
+   "url": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r11/MapServer/identify?f=json&geometry=-55.98%2C-4.27&geometryType=esriGeometryPoint&sr=4326&layers=visible&tolerance=0&returnGeometry=false&mapExtent=-56.00265930176026%2C-4",
+   "body": "{\"results\":[{\"layerId\":8,\"layerName\":\"4.8m Resolution Metadata\",\"displayFieldName\":\"NICE_NAME\",\"value\":\"Vivid\",\"attributes\":{\"OBJECTID\":\"1722874\",\"SHAPE\":\"Polygon\",\"Shape_Length\":\"216829.810666\",\"Shape_Area\":\"1077974492\",\"SRC_DATE\":\"20250729\",\"SRC_RES\":\"0.31\",\"SRC_ACC\":\"5\",\"SAMP_RES\":\"1.2\",\"SRC_DESC"
+  }
+ ],
+ "consoleErrors": []
+}

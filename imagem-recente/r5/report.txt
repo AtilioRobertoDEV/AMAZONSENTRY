@@ -1,0 +1,23 @@
+AMAZONSENTRY - selo de data Esri, checagem r5 (main 55ea95d, app.js ao vivo com "visible:5,6,7")
+2026-11-29. Site ao vivo sem parâmetros, base padrão "Nítida", 1440x900, Edge headless.
+
+RESULTADO: FUNCIONA. Selo e nota mostram a data certa nos 4 lugares (as mesmas da consulta direta na r4).
+
+Local                       Selo                 Nota "Fundo do mapa" (trecho novo)
+Rio Madeira -65,-9.4 z11    Nítida | 3 jul 2024  "Aqui a foto é de 3 jul 2024 (Vantor Vivid, 0,46 m)."
+Rio Madeira -65,-9.4 z15    Nítida | 3 jul 2024  "Aqui a foto é de 3 jul 2024 (Vantor Vivid, 0,46 m)."
+Yanomami -63.6,2.9 z13      Nítida | 17 out 2025 "Aqui a foto é de 17 out 2025 (Vantor Vivid, 0,5 m)."
+Itaituba -55.98,-4.27 z14   Nítida | 29 jul 2025 "Aqui a foto é de 29 jul 2025 (Vantor Vivid, 0,31 m)."
+
+Nota inteira (ex. Madeira): Imagem mais nítida (Esri). A data muda de lugar para lugar, às vezes de 1 a 3
+anos atrás. Aqui a foto é de 3 jul 2024 (Vantor Vivid, 0,46 m). Para ver o momento atual, use "Recente".
+Em "Tudo", a imagem muda junto com o ano da régua.
+
+Rede: o site agora chama services.arcgisonline.com/.../World_Imagery/MapServer/identify?...layers=visible:5,...,18
+  -> HTTP 200 (inclusive a chamada inicial no centro padrão -56,-10). Nenhum pedido ao serviço antigo.
+  (Os pedidos a metadata.maptiles.arcgis.com em shots.json são do script de teste, não do site.)
+Console: 1 "Failed to load resource: 404 ()" na primeira tela (Madeira z11) da rodada principal; não se
+  repetiu nas outras 3 telas nem numa recarga separada (diag), que não teve nenhuma resposta >= 400.
+  Não é o serviço de metadados (as chamadas identify deram 200); provavelmente um tile avulso.
+
+Arquivos: <local>.png, <local>_badge.png, <local>_nota.png, shots.json (dados brutos), run.log.
