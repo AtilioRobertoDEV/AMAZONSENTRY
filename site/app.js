@@ -204,51 +204,6 @@ const map = new maplibregl.Map({
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'top-right');
 
-// Imagem mais recente: cenas Sentinel-2 do serviço "Sentinel-2 Views" da Esri (dados
-// Copernicus, grátis e sem chave). A cada pedido o servidor monta o mosaico na hora com
-// a cena com menos nuvem dos últimos 3 meses em cada lugar, então a imagem se renova sozinha.
-// (Pegar só a mais nova traz nuvem quase sempre: a nuvem do serviço é a da cena inteira,
-// de ~110 km, e 4% na cena pode ser 100% em cima do garimpo.)
-const S2R = 'https://sentinel.arcgis.com/arcgis/rest/services/Sentinel2/ImageServer';
-const S2R_DAYS = 90, S2R_CLOUD = 0.3, S2R_MINZOOM = 9.5;   // de longe o serviço só tem visões gerais antigas
-// cor fixa (vermelho, verde, azul do L1C: refletância x 10000 + 1000). O "Natural Color with DRA"
-// estica cada quadrado separado e deixa o mapa em xadrez.
-const S2R_RENDER = { rasterFunction: 'Stretch', rasterFunctionArguments: { StretchType: 5, Min: 0, Max: 255, DRA: false,
-  Statistics: [[1250, 3200, 0, 0], [1500, 3000, 0, 0], [1750, 3000, 0, 0]],
-  Raster: { rasterFunction: 'ExtractBand', rasterFunctionArguments: { BandIDs: [3, 2, 1] } },
-  UseGamma: true, Gamma: [1.3, 1.3, 1.3] }, outputPixelType: 'U8', variableName: 'Raster' };
-function s2rWhere() {
-  const since = new Date(Date.now() - S2R_DAYS * 864e5).toISOString().slice(0, 10);
-  // cenas "Cloned" sem recenttiles vêm vazias, e o servidor não passa para a próxima
-  return `cloudcover <= ${S2R_CLOUD} AND acquisitiondate >= date '${since}' AND (datatype_format <> 'Cloned' OR recenttiles = 'Yes')`;
-}
-function s2rUrl() {
-  const mosaic = { mosaicMethod: 'esriMosaicAttribute', sortField: 'cloudcover', sortValue: '0',
-    ascending: true, mosaicOperation: 'MT_FIRST', where: s2rWhere() };
-  return `${S2R}/exportImage?f=image&format=jpgpng&bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512`
-    + `&mosaicRule=${encodeURIComponent(JSON.stringify(mosaic))}`
-    + `&renderingRule=${encodeURIComponent(JSON.stringify(S2R_RENDER))}`;
-}
-// data da cena que aparece no centro do mapa
-let s2rTimer = null;
-function s2rDate() {
-  clearTimeout(s2rTimer);
-  if (currentImage().key !== 'recente') return;
-  s2rTimer = setTimeout(async () => {
-    if (map.getZoom() < S2R_MINZOOM) { state.s2rDate = null; updateBase(); return; }
-    const c = map.getCenter();
-    const q = new URLSearchParams({ f: 'json', where: s2rWhere(), geometry: `${c.lng},${c.lat}`, geometryType: 'esriGeometryPoint',
-      inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'acquisitiondate,cloudcover', returnGeometry: 'false' });
-    try {
-      const r = await (await fetch(`${S2R}/query?${q}`)).json();
-      // a mesma regra do mosaico: a cena com menos nuvem (no empate, a mais nova)
-      const fs = (r.features || []).map((f) => f.attributes).filter((a) => Number.isFinite(a.acquisitiondate))
-        .sort((a, b) => (a.cloudcover - b.cloudcover) || (b.acquisitiondate - a.acquisitiondate));
-      state.s2rDate = fs.length ? new Date(fs[0].acquisitiondate) : 0;
-    } catch { state.s2rDate = null; }
-    updateBase();
-  }, 400);
-}
 // Data da imagem nítida (Esri World Imagery) no centro do mapa: o serviço de metadados da
 // Esri diz, para cada lugar e escala, a data da foto, a fonte (Maxar, Airbus...) e a resolução.
 // (camadas 5 a 18 do próprio World_Imagery, uma por faixa de escala)
@@ -279,7 +234,7 @@ function esriDate() {
     } catch { meta = null; }
     if (seq !== esriSeq) return;
     state.esriMeta = meta;
-    updateBase();
+    buildImageChips();
   }, 400);
 }
 const fmtDate = (d) => `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
@@ -366,12 +321,8 @@ function applyPaint() {
 // nas propostas novas o satélite fica um pouco mais escuro e menos saturado, para os dados lerem sem brilho
 function dimSat() {
   const dim = VISUAL.on();
-  if (map.getLayer('base-s2r')) {   // a recente já vem mais apagada: só um pouco de contraste
-    map.setPaintProperty('base-s2r', 'raster-contrast', 0.22);
-    map.setPaintProperty('base-s2r', 'raster-brightness-max', dim ? 0.88 : 1);
-    map.setPaintProperty('base-s2r', 'raster-saturation', dim ? -0.15 : 0.05);
-  }
-  for (const id of ['base-sat', ...TL_YEARS.map((y) => `base-s2-${y}`)]) {
+  const wbIds = map.getStyle().layers.map((l) => l.id).filter((id) => id.startsWith('base-wb-'));
+  for (const id of ['base-sat', ...wbIds, ...TL_YEARS.map((y) => `base-s2-${y}`)]) {
     if (!map.getLayer(id)) continue;
     map.setPaintProperty(id, 'raster-brightness-max', dim ? 0.72 : 1);
     map.setPaintProperty(id, 'raster-saturation', dim ? -0.4 : 0);
@@ -1328,8 +1279,17 @@ function checkCenterQuality() {
 // Roda os mosaicos anuais Sentinel-2 (EOX) e por fim a imagem atual (Esri) em volta
 // de um ponto. Por cima, o que foi mapeado em cada intervalo: garimpo (quadrados) e
 // floresta derrubada (quadros de ~5 km da perda anual Hansen), conforme o que está ligado.
-const TL_FRAMES = [...TL_YEARS.map((y) => ({ y, id: `tl-${y}`, url: eoxUrl(y), label: String(y) })),
-  { y: NOW_YEAR, id: 'tl-hoje', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', label: 'Hoje' }];
+const ESRI_NOW = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const EOX_FRAMES = [...TL_YEARS.map((y) => ({ y, id: `tl-${y}`, url: eoxUrl(y), label: String(y) })),
+  { y: NOW_YEAR, id: 'tl-hoje', url: ESRI_NOW, label: 'Hoje', esri: true }];
+// com fotos nítidas antigas no lugar, a evolução passa por elas (e termina na atual)
+function tlFrames(caps) {
+  if (!caps.length) return EOX_FRAMES;
+  const now = state.esriMeta?.date;
+  const L = now && caps[caps.length - 1].date.getTime() === now.getTime() ? caps.slice(0, -1) : caps;
+  return [...L.map((c) => ({ y: c.date.getUTCFullYear(), id: `tl-wb-${c.rel}`, url: c.url, label: monYear(c.date), cap: c, esri: true })),
+    { y: NOW_YEAR, id: 'tl-hoje', url: ESRI_NOW, label: 'Hoje', esri: true, now: true }];
+}
 const RADAR_IDS = ['radar-def-fill', 'radar-def', 'radar-min-fill', 'radar-min', 'radar-fronts'];
 const TL_LAYERS = ['tl-def-fill', 'tl-def', 'tl-mine'];
 
@@ -1342,19 +1302,19 @@ function detSquare(n, novo) {
 
 // janela de anos que cada quadro representa: do quadro anterior (exclusive) até ele
 function tlWindow(i) {
-  const bad = state.tl?.bad || new Map();
-  const f = TL_FRAMES[i];
+  const T = state.tl, F = T.frames, bad = T.bad;
+  const f = F[i];
   let k = i - 1;
-  while (k >= 0 && bad.has(TL_FRAMES[k].y)) k -= 1;
-  return [k < 0 ? f.y : TL_FRAMES[k].y + 1, f.y];
+  while (k >= 0 && bad.has(F[k].y)) k -= 1;
+  return [k < 0 ? f.y : F[k].y + 1, f.y];
 }
 function tlNext(i) {
-  const bad = state.tl?.bad || new Map();
-  for (let s = 1; s <= TL_FRAMES.length; s++) {
-    const j = (i + s) % TL_FRAMES.length;
-    if (!bad.has(TL_FRAMES[j].y) || TL_FRAMES[j].id === 'tl-hoje') return j;
+  const T = state.tl, F = T.frames, bad = T.bad;
+  for (let s = 1; s <= F.length; s++) {
+    const j = (i + s) % F.length;
+    if (!bad.has(F[j].y) || F[j].id === 'tl-hoje') return j;
   }
-  return TL_FRAMES.length - 1;
+  return F.length - 1;
 }
 const spanTxt = (a, b) => (a >= b ? `em ${b}` : `entre ${a} e ${b}`);
 
@@ -1390,7 +1350,7 @@ async function tlDefSum(T, a, b) {
   return { sum, geo, years };
 }
 
-async function openTimelapse(lng, lat, kind) {
+async function openTimelapse(lng, lat, kind, keepView) {
   if (state.tl) closeTimelapse();
   stopPlay();
   const doc = await getJSON('mining/detections.json');
@@ -1406,10 +1366,36 @@ async function openTimelapse(lng, lat, kind) {
     let best = 0.02;
     state.air.data.forEach((r) => { const d = Math.hypot(r[A.LON] - lng, r[A.LAT] - lat); if (d < best) { best = d; air = r; } });
   }
-  state.tl = { lng, lat, near, air, i: 0, timer: null, loss: new Map(), seq: 0, bad: new Map() };
-  for (const f of TL_FRAMES) {
-    const esri = f.id === 'tl-hoje';
-    map.addSource(f.id, RASTER([f.url], esri ? 'Imagens © Esri, Maxar' : 'Sentinel-2 cloudless © EOX (dados Copernicus)', esri ? 19 : 15));
+  const zoom = keepView ? map.getZoom() : kind === 'airstrip' ? 14 : 13;
+  const T = { lng, lat, near, air, i: 0, timer: null, loss: new Map(), seq: 0, bad: new Map(), frames: [], ready: false };
+  state.tl = T;
+  $('#tl').hidden = false;
+  document.body.classList.add('tl-on');
+  $('#tl-ticks').innerHTML = '';
+  $('#tl-year').textContent = '';
+  $('#tl-note').textContent = '';
+  tlLoad('Procurando as fotos deste lugar', 0);
+  tlPause();
+  for (const id of LAND_IDS) map.setLayoutProperty(id, 'visibility', 'none');
+  for (const id of RADAR_IDS) map.setLayoutProperty(id, 'visibility', 'none');
+  for (const m of state.pins) m.getElement().style.display = 'none';
+  $$('.maplibregl-popup').forEach((el) => el.remove());
+  airDim(0.35);
+  updateBase();
+  if (!keepView) map.flyTo({ center: [lng, lat], zoom, speed: 1.6 });
+  syncURL();
+
+  // todas as fotos nítidas do ponto, no zoom em que a evolução vai rodar
+  let caps = [];
+  if (zoom >= WB_MINZOOM) {
+    try { caps = await WB.captures(lng, lat, Math.min(17, Math.round(zoom))); } catch { caps = []; }
+  }
+  if (state.tl !== T) return;
+  const F = T.frames = tlFrames(caps);
+  T.wb = F !== EOX_FRAMES;
+  for (const f of F) {
+    map.addSource(f.id, RASTER([f.url], f.cap ? 'Imagens © Esri World Imagery Wayback, Maxar/Vantor e outros'
+      : f.esri ? 'Imagens © Esri, Maxar' : 'Sentinel-2 cloudless © EOX (dados Copernicus)', f.esri ? 19 : 15));
     map.addLayer({ id: f.id, type: 'raster', source: f.id,
       paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 450 }, 'raster-fade-duration': 0 } }, 'fora-fill');
   }
@@ -1424,36 +1410,58 @@ async function openTimelapse(lng, lat, kind) {
   map.addLayer({ id: 'tl-mine', type: 'line', source: 'src-tl', paint: {
     'line-color': ['case', ['get', 'novo'], COLOR.clarao, COLOR.mining],
     'line-width': ['case', ['get', 'novo'], 2.4, 1.4], 'line-opacity': 0.9 } });
-  for (const id of LAND_IDS) map.setLayoutProperty(id, 'visibility', 'none');
-  for (const id of RADAR_IDS) map.setLayoutProperty(id, 'visibility', 'none');
-  for (const m of state.pins) m.getElement().style.display = 'none';
-  $$('.maplibregl-popup').forEach((el) => el.remove());
-  const zoom = kind === 'airstrip' ? 14 : state.on.deforestation ? (kind === 'mining' ? 12 : 11.3) : 13;
-  airDim(0.35);
-  map.flyTo({ center: [lng, lat], zoom, speed: 1.6 });
   const ticks = $('#tl-ticks');
   ticks.innerHTML = '';
-  TL_FRAMES.forEach((f, i) => {
+  ticks.classList.toggle('many', F.length > 10);
+  F.forEach((f, i) => {
     const b = document.createElement('button');
-    b.textContent = f.label;
-    b.addEventListener('click', () => { tlPause(); tlShow(i); });
+    b.textContent = f.now && state.esriMeta?.date ? monYear(state.esriMeta.date) : f.label;
+    b.title = f.cap ? `Foto de ${fmtDate(f.cap.date)}${f.cap.who ? `, ${f.cap.who}` : ''}` : '';
+    b.disabled = true;
+    b.addEventListener('click', () => { tlPause(); tlReady(T); tlShow(i); });
     ticks.appendChild(b);
   });
-  $('#tl').hidden = false;
-  document.body.classList.add('tl-on');
-  updateBase();
-  // já começa a baixar a perda de todos os anos, para o play não travar
-  if (state.on.deforestation) for (const y of state.manifest.layers?.deforestation?.loss_years || []) if (y >= TL_FRAMES[0].y) tlLoss(state.tl, y);
-  const T = state.tl;
-  badYearsAt(lng, lat).then((bad) => {
-    if (state.tl !== T || !bad.size) return;
-    T.bad = bad;
-    $$('#tl-ticks button').forEach((btn, k) => { btn.hidden = bad.has(TL_FRAMES[k].y) && TL_FRAMES[k].id !== 'tl-hoje'; });
-    tlShow(bad.has(TL_FRAMES[T.i].y) ? tlNext(T.i) : T.i);
-  });
-  tlShow(0);
-  tlPlay();
-  syncURL();
+  if (state.on.deforestation) for (const y of state.manifest.layers?.deforestation?.loss_years || []) if (y >= F[0].y) tlLoss(T, y);
+  if (!T.wb) {
+    badYearsAt(lng, lat).then((bad) => {
+      if (state.tl !== T || !bad.size) return;
+      T.bad = bad;
+      $$('#tl-ticks button').forEach((btn, k) => { btn.hidden = bad.has(F[k].y) && F[k].id !== 'tl-hoje'; });
+      if (T.ready) tlShow(bad.has(F[T.i].y) ? tlNext(T.i) : T.i);
+    });
+  }
+  // baixa a área em todas as fotos antes de rodar, para a troca ser instantânea
+  tlPreload(T);
+}
+
+// barra de carregamento no rodapé da evolução
+function tlLoad(txt, frac) {
+  const box = $('#tl-load');
+  if (txt == null) { box.hidden = true; return; }
+  box.hidden = false;
+  $('#tl-load-txt').textContent = txt;
+  $('#tl-load-bar').style.width = `${Math.round(frac * 100)}%`;
+}
+
+function tlPreload(T) {
+  const F = T.frames;
+  const t0 = performance.now();
+  const tick = () => {
+    if (state.tl !== T || T.ready) return;
+    const moving = map.isMoving();
+    const done = moving ? 0 : F.filter((f) => map.getSource(f.id) && map.isSourceLoaded(f.id)).length;
+    tlLoad(moving ? `Indo até o lugar; depois carrega as ${F.length} fotos` : `Carregando a área nas ${F.length} fotos: ${done} de ${F.length}`, done / F.length);
+    if (done === F.length || performance.now() - t0 > 45000) { tlReady(T); tlShow(0); tlPlay(); return; }
+    setTimeout(tick, 250);
+  };
+  setTimeout(tick, 300);
+}
+
+function tlReady(T) {
+  if (T.ready) return;
+  T.ready = true;
+  tlLoad(null);
+  $$('#tl-ticks button').forEach((b) => { b.disabled = false; });
 }
 
 async function tlShow(i) {
@@ -1461,12 +1469,18 @@ async function tlShow(i) {
   if (!T) return;
   T.i = i;
   const seq = ++T.seq;
-  const f = TL_FRAMES[i];
-  const isLast = i === TL_FRAMES.length - 1;
+  const F = T.frames;
+  if (!F.length) return;
+  const f = F[i];
+  const isLast = i === F.length - 1;
   const [a, b] = tlWindow(i);
-  TL_FRAMES.forEach((g, k) => map.setPaintProperty(g.id, 'raster-opacity', k === i ? 1 : 0));
-  $('#tl-year').textContent = f.label;
+  F.forEach((g, k) => map.setPaintProperty(g.id, 'raster-opacity', k === i ? 1 : 0));
+  const nowDate = f.now ? state.esriMeta?.date : null;
+  $('#tl-year').textContent = nowDate ? monYear(nowDate) : f.label;
   $$('#tl-ticks button').forEach((btn, k) => btn.setAttribute('aria-pressed', String(k === i)));
+  const tb = $$('#tl-ticks button')[i], box = $('#tl-ticks');
+  if (tb && nowDate) tb.textContent = monYear(nowDate);
+  if (tb && box.scrollWidth > box.clientWidth) box.scrollTo({ left: tb.offsetLeft - box.clientWidth / 2 + tb.offsetWidth / 2, behavior: 'smooth' });
   const parts = [];
 
   // garimpo
@@ -1485,7 +1499,7 @@ async function tlShow(i) {
   if (state.on.deforestation) {
     const lastLoss = Math.max(...(state.manifest.layers?.deforestation?.loss_years || [0]));
     const bb = Math.min(b, lastLoss);
-    const [now, before] = await Promise.all([tlDefSum(T, a, bb), tlDefSum(T, TL_FRAMES[0].y, a - 1)]);
+    const [now, before] = await Promise.all([tlDefSum(T, a, bb), tlDefSum(T, F[0].y, a - 1)]);
     if (seq !== T.seq || state.tl !== T) return;
     const geo = now.geo || before.geo;
     const feats = [];
@@ -1504,8 +1518,8 @@ async function tlShow(i) {
     const prevHa = [...before.sum.values()].reduce((s, v) => s + v, 0);
     if (!now.years.length) parts.push(`A perda anual de floresta ainda não saiu para ${b}.`);
     else parts.push(nowHa
-      ? `${haTxt(nowHa)} de floresta derrubada ${spanTxt(a, bb)} em volta; quanto mais amarelo o quadro de ~5 km, mais perda${prevHa ? `. Antes disso, desde ${TL_FRAMES[0].y}: ${haTxt(prevHa)}` : ''}.`
-      : `Nenhuma floresta derrubada ${spanTxt(a, bb)} em volta${prevHa ? `; ${haTxt(prevHa)} desde ${TL_FRAMES[0].y}` : ''}.`);
+      ? `${haTxt(nowHa)} de floresta derrubada ${spanTxt(a, bb)} em volta; quanto mais amarelo o quadro de ~5 km, mais perda${prevHa ? `. Antes disso, desde ${F[0].y}: ${haTxt(prevHa)}` : ''}.`
+      : `Nenhuma floresta derrubada ${spanTxt(a, bb)} em volta${prevHa ? `; ${haTxt(prevHa)} desde ${F[0].y}` : ''}.`);
   } else map.getSource('src-tl-def').setData(EMPTY);
 
   if (T.air) {
@@ -1514,7 +1528,11 @@ async function tlShow(i) {
     else if (c === '-') parts.unshift(`Pista: imagem de ${f.y} ruim, ano ignorado na medição.`);
     else parts.unshift(`Pista: ${+c * 10}% dela limpa em ${f.y}, medida no Sentinel-2.`);
   }
-  parts.push(isLast ? 'Imagem mais recente disponível (Esri).' : `Mosaico Sentinel-2 sem nuvens de ${f.y} (EOX).`);
+  const who = (c) => (c?.who ? ` (${c.who}${c.res ? `, ${nf.format(c.res)} m` : ''})` : '');
+  if (f.cap) parts.push(`Foto Esri de ${fmtDate(f.cap.date)}${who(f.cap)}, ${i + 1} de ${F.length}.`);
+  else if (isLast) parts.push(nowDate ? `Foto mais recente da Esri, de ${fmtDate(nowDate)}${who(state.esriMeta)}.` : 'Imagem mais recente disponível (Esri).');
+  else parts.push(`Mosaico Sentinel-2 sem nuvens de ${f.y} (EOX).`);
+  if (!T.wb && isLast) parts.push('Não há fotos nítidas antigas guardadas para este ponto.');
   if (T.bad.size) {
     const ys = [...T.bad.keys()];
     const lista = ys.length > 1 ? `${ys.slice(0, -1).join(', ')} e ${ys[ys.length - 1]}` : String(ys[0]);
@@ -1526,8 +1544,14 @@ async function tlShow(i) {
 function tlPlay() {
   const T = state.tl;
   if (!T) return;
-  clearInterval(T.timer);
-  T.timer = setInterval(() => tlShow(tlNext(T.i)), 1900);
+  tlReady(T);
+  clearTimeout(T.timer);
+  const step = () => {
+    const j = tlNext(T.i);
+    tlShow(j);
+    T.timer = setTimeout(step, j === T.frames.length - 1 ? 3200 : T.wb ? 1500 : 1900);
+  };
+  T.timer = setTimeout(step, T.i === T.frames.length - 1 ? 3200 : 1500);
   $('#tl-play span').textContent = '❚❚';
   $('#tl-play').setAttribute('aria-label', 'Pausar');
 }
@@ -1535,7 +1559,7 @@ function tlPlay() {
 function tlPause() {
   const T = state.tl;
   if (!T) return;
-  clearInterval(T.timer);
+  clearTimeout(T.timer);
   T.timer = null;
   $('#tl-play span').textContent = '▶';
   $('#tl-play').setAttribute('aria-label', 'Reproduzir');
@@ -1544,13 +1568,12 @@ function tlPause() {
 function closeTimelapse() {
   const T = state.tl;
   if (!T) return;
-  clearInterval(T.timer);
-  for (const id of TL_LAYERS) map.removeLayer(id);
-  map.removeSource('src-tl');
-  map.removeSource('src-tl-def');
-  for (const f of TL_FRAMES) {
-    map.removeLayer(f.id);
-    map.removeSource(f.id);
+  clearTimeout(T.timer);
+  for (const id of TL_LAYERS) if (map.getLayer(id)) map.removeLayer(id);
+  for (const id of ['src-tl', 'src-tl-def']) if (map.getSource(id)) map.removeSource(id);
+  for (const f of T.frames) {
+    if (map.getLayer(f.id)) map.removeLayer(f.id);
+    if (map.getSource(f.id)) map.removeSource(f.id);
   }
   for (const id of LAND_IDS) map.setLayoutProperty(id, 'visibility', 'visible');
   drawLegalShapes();
@@ -1558,6 +1581,7 @@ function closeTimelapse() {
   airDim(1);
   for (const m of state.pins) m.getElement().style.display = '';
   state.tl = null;
+  tlLoad(null);
   $('#tl').hidden = true;
   document.body.classList.remove('tl-on');
   updateBase();
@@ -1688,8 +1712,35 @@ function syncURL() {
 // ------------------------------------------------------------------ imagem de satélite por ano
 // Fora do Histórico, o visitante escolhe o ano da imagem. No Histórico, a imagem
 // acompanha o ano escolhido na régua (o mosaico mais próximo que não seja posterior).
-const IMG_SEQ = [...TL_YEARS, 'hoje', 'recente'];
-const IMG_LABEL = { hoje: 'Nítida', recente: 'Recente' };
+const IMG_LABEL = { hoje: 'Nítida' };
+const WB_MINZOOM = 10;
+const monYear = (d) => `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+const wbKey = (c) => `wb:${c.rel}`;
+const isWb = (k) => typeof k === 'string' && k.startsWith('wb:');
+
+// fotos nítidas antigas que valem aqui; a mais nova só entra se for diferente da atual
+function wbList() {
+  const L = state.wb?.list || [];
+  const now = state.esriMeta?.date;
+  if (L.length && now && L[L.length - 1].date.getTime() === now.getTime()) return L.slice(0, -1);
+  return L;
+}
+// a captura que uma versão mostra aqui: a última mudança até ela
+function wbFind(key) {
+  const rel = +key.slice(3);
+  const L = state.wb?.list || [];
+  const hit = L.find((c) => c.rel === rel);
+  if (hit) return hit;
+  const r = WB.release(rel);
+  if (!r) return null;
+  const older = L.filter((c) => c.rdate <= r.rdate);
+  return older.length ? older[older.length - 1] : null;
+}
+function imgSeq() {
+  const L = wbList();
+  if (state.wb?.list?.length) return [...L.map(wbKey), 'hoje'];
+  return [...TL_YEARS.filter((k) => !state.badYears.has(k)), 'hoje'];
+}
 
 function currentImage() {
   if (state.base !== 'sat') return { key: state.base, note: '' };
@@ -1703,22 +1754,30 @@ function currentImage() {
     return { key: y, note: y === want ? `Mosaico Sentinel-2 de ${y}: a imagem acompanha o ano do histórico.`
       : why ? `A imagem de ${want} está ruim aqui (${why}); este é o mosaico de ${y}.` : `Não há mosaico de ${want}; este é o de ${y}.` };
   }
-  if (state.imgYear === 'recente') {
-    const d = state.s2rDate;
-    const when = map.getZoom() < S2R_MINZOOM ? 'Aproxime o mapa (escala de 10 km ou menos) para ver a imagem recente; de longe fica a nítida.'
-      : d ? `Aqui a imagem é de ${fmtDate(d)}.` : d === 0 ? `Aqui não há imagem limpa nos últimos ${Math.round(S2R_DAYS / 30)} meses; fica a nítida.` : '';
-    return { key: 'recente', note: `Imagem Sentinel-2 com menos nuvem dos últimos ${Math.round(S2R_DAYS / 30)} meses, atualizada sozinha. `
-      + `Menos nítida (10 m): mostra garimpo e pista, não máquinas. ${when}` };
+  const who = (c) => (c.who ? ` (${c.who}${c.res ? `, ${nf.format(c.res)} m` : ''})` : '');
+  if (isWb(state.imgYear)) {
+    const c = wbFind(state.imgYear);
+    return { key: state.imgYear, cap: c, note: c ? `Foto nítida antiga da Esri, de ${fmtDate(c.date)}${who(c)}.` : 'Foto nítida antiga da Esri.' };
   }
   if (state.imgYear) {
     const why = state.badYears.get(state.imgYear);
-    if (!why) return { key: state.imgYear, note: `Mosaico Sentinel-2 sem nuvens de ${state.imgYear} (EOX).` };
+    if (!why) return { key: state.imgYear, note: `Mosaico Sentinel-2 sem nuvens de ${state.imgYear} (EOX), menos nítido.` };
     const alt = TL_YEARS.find((k) => k > state.imgYear && !state.badYears.has(k));
     return { key: alt || 'hoje', note: `A imagem de ${state.imgYear} está ruim aqui (${why}); mostrando ${alt || 'a atual'}.` };
   }
   const em = state.esriMeta;
-  const aqui = em?.date ? ` Aqui a foto é de ${fmtDate(em.date)}${em.who ? ` (${em.who}${em.res ? `, ${nf.format(em.res)} m` : ''})` : ''}.` : '';
-  return { key: 'hoje', note: `Imagem mais nítida (Esri). A data muda de lugar para lugar, às vezes de 1 a 3 anos atrás.${aqui} Para ver o momento atual, use "Recente".` };
+  const aqui = em?.date ? ` Aqui a foto é de ${fmtDate(em.date)}${who(em)}.` : '';
+  return { key: 'hoje', note: `Foto mais recente da Esri.${aqui}` };
+}
+
+function wbLayer(c) {
+  const id = `base-wb-${c.rel}`;
+  if (!map.getLayer(id)) {
+    map.addSource(`wb-${c.rel}`, RASTER([c.url], 'Imagens © Esri World Imagery Wayback, Maxar/Vantor e outros', 19));
+    map.addLayer({ id, type: 'raster', source: `wb-${c.rel}`, layout: { visibility: 'none' } }, 'fora-fill');
+    dimSat();
+  }
+  return id;
 }
 
 function updateBase() {
@@ -1730,38 +1789,41 @@ function updateBase() {
     map.addLayer({ id: `base-s2-${img.key}`, type: 'raster', source: `s2-${img.key}` }, 'fora-fill');
     dimSat();
   }
-  if (img.key === 'recente' && !map.getLayer('base-s2r')) {
-    map.addSource('s2r', { type: 'raster', tiles: [s2rUrl()], tileSize: 512, maxzoom: 15,
-      attribution: 'Sentinel-2 recente: dados Copernicus, serviço <a href="https://www.arcgis.com/home/item.html?id=fd61b9e0c69c4e14bebd50a9a968348c">Sentinel-2 Views</a> (Esri)' });
-    map.addLayer({ id: 'base-s2r', type: 'raster', source: 's2r', minzoom: S2R_MINZOOM,
-      paint: { 'raster-fade-duration': 150 } }, 'fora-fill');
-    dimSat();
+  const wbOn = isWb(img.key) ? `base-wb-${img.key.slice(3)}` : null;
+  if (wbOn && !map.getLayer(wbOn)) {
+    const r = WB.release(+img.key.slice(3));
+    if (r) wbLayer(r);
   }
-  if (map.getLayer('base-s2r')) map.setLayoutProperty('base-s2r', 'visibility', img.key === 'recente' ? 'visible' : 'none');
+  for (const l of map.getStyle().layers) if (l.id.startsWith('base-wb-')) map.setLayoutProperty(l.id, 'visibility', l.id === wbOn ? 'visible' : 'none');
   for (const y of TL_YEARS) if (map.getLayer(`base-s2-${y}`)) map.setLayoutProperty(`base-s2-${y}`, 'visibility', img.key === y ? 'visible' : 'none');
   const vis = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
   vis('base-mapa', img.key === 'mapa');
   for (const id of ['base-relevo', 'base-relevo-hs', 'base-relevo-rotulos']) vis(id, img.key === 'relevo');
-  vis('base-sat', img.key === 'hoje' || img.key === 'recente');
+  vis('base-sat', img.key === 'hoje' || (wbOn && !map.getLayer(wbOn)));
   $$('#basemap button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.base === state.base)));
   $('#sat-years').hidden = state.base !== 'sat';
   let note = img.note;
-  if (state.base === 'sat' && state.mode !== 'history') note += ' Em "Tudo", a imagem muda junto com o ano da régua.';
+  if (state.base === 'sat' && state.mode !== 'history' && !isWb(img.key) && img.key !== 'hoje') note += ' Em "Tudo", a imagem muda junto com o ano da régua.';
   $('#base-note').textContent = note;
-  $$('#imgs button').forEach((b) => {
-    b.setAttribute('aria-pressed', String(b.dataset.img === String(img.key)));
-    const why = state.badYears.get(+b.dataset.img);
+  $$('#sat-years button[data-img]').forEach((b) => {
+    const k = b.dataset.img;
+    const on = isWb(k) && isWb(img.key) ? wbFind(img.key)?.rel === +k.slice(3) : k === String(img.key);
+    b.setAttribute('aria-pressed', String(on));
+    const why = state.badYears.get(+k);
     b.disabled = !!why;
-    b.title = why ? `Imagem ruim nesta área (${why})` : '';
+    b.title = why ? `Imagem ruim nesta área (${why})` : b.title;
   });
   $('#img-badge').hidden = state.base !== 'sat' || !!state.tl;
-  $('#img-year').textContent = s2 ? img.key : IMG_LABEL[img.key];
-  $('#img-src').textContent = s2 ? 'Sentinel-2' : img.key === 'hoje' ? (state.esriMeta?.date ? fmtDate(state.esriMeta.date) : 'Esri')
-    : map.getZoom() < S2R_MINZOOM ? 'aproxime' : state.s2rDate ? fmtDate(state.s2rDate) : state.s2rDate === 0 ? 'sem imagem aqui' : 'Sentinel-2';
-  const seq = IMG_SEQ.filter((k) => !state.badYears.has(k));
-  const i = seq.indexOf(img.key);
+  const cap = img.cap || (img.key === 'hoje' ? state.esriMeta : null);
+  $('#img-year').textContent = s2 ? img.key : cap?.date ? monYear(cap.date) : IMG_LABEL[img.key] || 'Nítida';
+  $('#img-src').textContent = s2 ? 'Sentinel-2' : isWb(img.key) ? 'Esri, foto antiga' : 'Esri';
+  const seq = imgSeq();
+  let i = seq.indexOf(String(img.key));
+  if (i < 0 && isWb(img.key)) i = seq.indexOf(`wb:${wbFind(img.key)?.rel}`);
+  if (i < 0 && s2) i = seq.indexOf(img.key);
   $('#img-prev').disabled = i <= 0;
-  $('#img-next').disabled = i >= seq.length - 1;
+  $('#img-next').disabled = i < 0 || i >= seq.length - 1;
+  $('#img-play').disabled = !(state.wb?.list?.length >= 1);
 }
 
 function setBase(b) {
@@ -1777,7 +1839,7 @@ function pickImage(key) {
   const wasSat = state.base === 'sat';
   {
     state.base = 'sat';
-    const y = key === 'hoje' ? null : key === 'recente' ? 'recente' : +key;
+    const y = key === 'hoje' ? null : isWb(key) ? key : +key;
     if (state.mode === 'history') {
       state.follow = typeof y === 'number';
       if (!state.follow) state.imgYear = y;
@@ -1790,29 +1852,116 @@ function pickImage(key) {
     } else state.imgYear = y;
   }
   updateBase();
-  s2rDate();
   esriDate();
   if (!wasSat) { applyPaint(); ENF.paint(); }
   syncURL();
 }
 
 function stepImage(dir) {
-  const seq = IMG_SEQ.filter((k) => !state.badYears.has(k));
-  const i = seq.indexOf(currentImage().key);
+  const seq = imgSeq();
+  const cur = currentImage().key;
+  let i = seq.indexOf(String(cur));
+  if (i < 0 && isWb(cur)) i = seq.indexOf(`wb:${wbFind(cur)?.rel}`);
+  if (i < 0) i = seq.length - 1;
   const j = Math.min(seq.length - 1, Math.max(0, i + dir));
   if (j !== i) pickImage(String(seq[j]));
 }
 
+// Painel: todas as fotos nítidas deste lugar, uma linha por ano, e embaixo os mosaicos
+// anuais do Sentinel-2 (menos nítidos, mas sem buraco de ano).
 function buildImageChips() {
-  const box = $('#imgs');
+  const box = $('#imgs-wb');
+  const L = wbList();
+  const far = map.getZoom() < WB_MINZOOM, busy = !state.wb || state.wb.loading;
   box.innerHTML = '';
-  for (const k of [...IMG_SEQ].reverse()) {
-    const b = document.createElement('button');
-    b.dataset.img = String(k);
-    b.textContent = IMG_LABEL[k] || String(k);
-    b.addEventListener('click', () => pickImage(String(k)));
-    box.appendChild(b);
+  if (far) {
+    box.innerHTML = '<p class="wb-empty">Aproxime o mapa para ver todas as fotos nítidas deste lugar, mês a mês.</p>';
+  } else if (busy) {
+    box.innerHTML = '<p class="wb-empty">Procurando as fotos nítidas deste lugar…</p>';
+  } else {
+    // uma linha por ano, uma coluna por mês: os buracos entre as fotos ficam à vista
+    const items = L.map((c) => ({ k: wbKey(c), d: c.date, c }));
+    const now = state.esriMeta?.date || null;
+    items.push({ k: 'hoje', d: now, c: state.esriMeta, now: true });
+    const dated = items.filter((it) => it.d);
+    const cell = new Map();   // 'ano-mês' -> item (o mais novo do mês)
+    for (const it of dated) cell.set(`${it.d.getUTCFullYear()}-${it.d.getUTCMonth()}`, it);
+    const head = document.createElement('div');
+    head.className = 'wb-row wb-head-row';
+    head.setAttribute('aria-hidden', 'true');
+    head.innerHTML = `<span class="wb-y"></span>${MONTHS.map((m) => `<span class="wb-mh">${m[0]}</span>`).join('')}`;
+    box.appendChild(head);
+    const y0 = dated.length ? dated[0].d.getUTCFullYear() : NOW_YEAR, y1 = dated.length ? dated[dated.length - 1].d.getUTCFullYear() : NOW_YEAR;
+    for (let y = y1; y >= y0; y--) {
+      const row = document.createElement('div');
+      row.className = 'wb-row';
+      const lab = document.createElement('span');
+      lab.className = 'wb-y';
+      lab.textContent = y;
+      row.appendChild(lab);
+      let any = false;
+      for (let m = 0; m < 12; m++) {
+        const it = cell.get(`${y}-${m}`);
+        if (!it) { const e = document.createElement('span'); e.className = 'wb-gap'; row.appendChild(e); continue; }
+        any = true;
+        const b = document.createElement('button');
+        b.dataset.img = it.k;
+        b.textContent = MONTHS[m];
+        if (it.now) b.className = 'wb-now';
+        const c = it.c;
+        b.title = `${it.now ? 'Foto atual' : 'Foto'} de ${fmtDate(it.d)}${c?.who ? `, ${c.who}` : ''}${c?.res ? `, ${nf.format(c.res)} m` : ''}`;
+        b.setAttribute('aria-label', b.title);
+        b.addEventListener('click', () => pickImage(it.k));
+        row.appendChild(b);
+      }
+      if (!any) row.classList.add('wb-none');
+      box.appendChild(row);
+    }
+    if (!now) {
+      const p = document.createElement('p');
+      p.className = 'wb-empty';
+      p.innerHTML = '<button data-img="hoje" class="wb-now">foto atual</button> sem data informada pela Esri';
+      p.firstChild.addEventListener('click', () => pickImage('hoje'));
+      box.appendChild(p);
+    }
+    const n = items.length;
+    $('#wb-count').textContent = n > 1 ? `${n} fotos nítidas, de ${y0} a ${y1}` : 'Só há uma foto nítida aqui';
   }
+  if (far || busy) $('#wb-count').textContent = 'Fotos nítidas (Esri)';
+  $('#wb-play').disabled = far || busy || !(state.wb?.list?.length >= 1);
+  const eox = $('#imgs');
+  if (!eox.childElementCount) {
+    for (const k of [...TL_YEARS].reverse()) {
+      const b = document.createElement('button');
+      b.dataset.img = String(k);
+      b.textContent = String(k);
+      b.addEventListener('click', () => pickImage(String(k)));
+      eox.appendChild(b);
+    }
+  }
+  updateBase();
+}
+
+// procura as fotos do centro do mapa quando ele para
+let wbTimer = null, wbSeq = 0;
+function wbRefresh() {
+  clearTimeout(wbTimer);
+  wbTimer = setTimeout(async () => {
+    if (map.getZoom() < WB_MINZOOM) { if (state.wb) { state.wb = null; buildImageChips(); } else buildImageChips(); return; }
+    const c = map.getCenter();
+    const z = Math.max(WB_MINZOOM, Math.min(17, Math.round(map.getZoom())));
+    const tile = WB.tileOf(c.lng, c.lat, z);
+    const key = `${z}/${tile.y}/${tile.x}`;
+    if (state.wb?.key === key && !state.wb.loading) return;
+    const seq = ++wbSeq;
+    state.wb = { key, list: state.wb?.list || [], loading: true };
+    buildImageChips();
+    let list = [];
+    try { list = await WB.captures(c.lng, c.lat, z); } catch { list = []; }
+    if (seq !== wbSeq) return;
+    state.wb = { key, list, loading: false };
+    buildImageChips();
+  }, 500);
 }
 
 // ------------------------------------------------------------------ o que mostrar
@@ -1898,6 +2047,8 @@ function bind() {
   $('#air-types').addEventListener('click', (e) => { const b = e.target.closest('button[data-type]'); if (b && !b.disabled) toggleAirType(b.dataset.type); });
   $('#img-prev').addEventListener('click', () => stepImage(-1));
   $('#img-next').addEventListener('click', () => stepImage(1));
+  $('#img-play').addEventListener('click', () => { const c = map.getCenter(); openTimelapse(c.lng, c.lat, null, true); });
+  $('#wb-play').addEventListener('click', () => { const c = map.getCenter(); openTimelapse(c.lng, c.lat, null, true); });
   $$('button[data-radar]').forEach((btn) => btn.addEventListener('click', () => {
     const k = btn.dataset.radar;
     state.radarOn[k] = !state.radarOn[k];
@@ -1923,8 +2074,9 @@ function bind() {
   });
   // a área real de cada camada só é montada quando o mapa chega perto
   map.on('moveend', checkCenterQuality);
-  map.on('moveend', s2rDate);
   map.on('moveend', esriDate);
+  map.on('moveend', wbRefresh);
+  map.on('moveend', () => { if (!state.wb || map.getZoom() < WB_MINZOOM) buildImageChips(); });
   esriDate();
   map.on('zoomend', () => {
     LAYERS.forEach(drawNear);
@@ -1955,7 +2107,7 @@ function bind() {
   if (fundo === 'mapa' || fundo === 'relevo') setBase(fundo);
   else if (fundo === 'dark') setBase('mapa');
   else if (TL_YEARS.includes(imagem)) pickImage(String(imagem));
-  else if (q.get('imagem') === 'recente') pickImage('recente');
+  else if (/^wb:\d+$/.test(q.get('imagem') || '')) pickImage(q.get('imagem'));
   else if (fundo === 's2') pickImage(String(TL_YEARS[TL_YEARS.length - 1]));
   const modo = OLD_MODES[q.get('modo')] || q.get('modo');
   if (q.get('modo') === 'year') state.year = NOW_YEAR;

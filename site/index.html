@@ -140,9 +140,16 @@
           <button data-base="relevo" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.8 19.6l6.4-11 3.9 6.4 2.6-3.7 5.5 8.3z"/><path d="M7.6 11.4l1.6 1.4 1.4-1.3"/></svg>Relevo</button>
         </div>
         <div id="sat-years">
-          <span class="sub" id="imgs-h">Imagem de satélite</span>
-          <div id="imgs" class="chips" role="group" aria-labelledby="imgs-h"></div>
+          <div class="wb-head">
+            <span class="sub" id="wb-count">Fotos nítidas (Esri)</span>
+            <button id="wb-play" disabled><span aria-hidden="true">▶</span> Ver a evolução</button>
+          </div>
+          <div id="imgs-wb" role="group" aria-labelledby="wb-count"></div>
           <p id="base-note" class="fine"></p>
+          <details id="eox">
+            <summary id="imgs-h">Mosaico anual Sentinel-2, menos nítido</summary>
+            <div id="imgs" class="chips" role="group" aria-labelledby="imgs-h"></div>
+          </details>
         </div>
       </section>
 
@@ -159,7 +166,7 @@
             <li><b>Garimpo:</b> Amazon Mining Watch (Earth Genome, Pulitzer Center e Amazon Conservation), bacia amazônica, 2018 em diante. CC BY 4.0. Cada detecção é conferida com perda de floresta, alertas GLAD e água do JRC: sai o que cai em floresta intacta sem nenhum sinal de abertura, e o garimpo que já existia antes de ser detectado volta para o ano em que surgiu.</li>
             <li><b>Autorização:</b> cada garimpo é cruzado com os processos minerários da ANM (SIGMINE) e com terras indígenas e unidades de conservação (WDPA/Protected Planet; FUNAI quando faltar). "Com autorização" é ter concessão de lavra, lavra garimpeira, licenciamento ou registro de extração, fora de terra indígena e de UC de proteção integral. Área em disponibilidade na ANM conta como sem título. De perto, o mapa desenha os processos da ANM que têm garimpo dentro (contorno cheio: lavra autorizada; pontilhado: só pedido ou pesquisa) e as terras indígenas e UCs de proteção integral com garimpo. Licença ambiental não é conferida. Os dados ficam guardados aqui e são atualizados toda semana.</li>
             <li><b>Pistas sem registro:</b> candidatas do OpenStreetMap, do OurAirports e do MapBiomas, na Amazônia Legal. Saem as que têm código de aeródromo (registradas) Pistas de aldeia e de cidade ou vila, que são de uso público mesmo quando faltam na lista da ANAC, ficam em tipos à parte, assim como os aeródromos registrados (cadastro da ANAC, guardado no site). Quando a pista está desenhada no OpenStreetMap, o eixo é esse traçado; água (rio, lago) não conta como pista. Terras indígenas: FUNAI ou, se ela estiver fora do ar, OpenStreetMap. O mapa mostra primeiro as pistas na floresta amazônica e as que ficam a até 20 km de garimpo ou dentro de terra indígena; as do Cerrado, do Pantanal e da transição do Mato Grosso, quase sempre de fazenda, ficam no tipo "Fora da floresta" (limite das ecorregiões RESOLVE 2017). Um modelo próprio, treinado com pistas e estradas, rios e ruas do OpenStreetMap, mede cada pista em seis bandas do Sentinel-2 e tira do mapa as que parecem estrada ou rio. Cada uma é conferida nas imagens Sentinel-2 de 2017 em diante (Copernicus, 10 m): o eixo da pista é medido e, ano a ano, quanto dele está limpo. Ano com imagem ruim (nuvem, sombra) é ignorado. Antes de 2017, a data vem da perda de floresta Hansen no eixo. "Sem registro" quer dizer que não achamos registro, não que a pista seja ilegal.</li>
-            <li><b>Imagens:</b> Esri World Imagery; Sentinel-2 cloudless © EOX.</li>
+            <li><b>Imagens:</b> Esri World Imagery e as versões antigas guardadas no Esri World Imagery Wayback (desde 2014; data, fornecedor e resolução de cada foto vêm dos metadados da Esri); Sentinel-2 cloudless © EOX.</li>
             <li>O satélite vê a terra revirada e a pista aberta, não a licença. Saber se é ilegal exige cruzar com autorizações, terras indígenas e unidades de conservação.</li>
             <li>Os dados ficam guardados neste site; o mapa não depende das fontes na hora da visita.</li>
           </ul>
@@ -180,15 +187,17 @@
     <div class="tl-main">
       <output id="tl-year">2016</output>
       <p id="tl-note"></p>
-      <div id="tl-ticks" role="group" aria-label="Escolher o ano"></div>
+      <div id="tl-ticks" role="group" aria-label="Escolher a foto"></div>
+      <div id="tl-load" hidden><span id="tl-load-txt">Carregando as fotos</span><i><b id="tl-load-bar"></b></i></div>
     </div>
     <button id="tl-close" aria-label="Fechar a evolução">Fechar</button>
   </section>
 
   <div id="img-badge" hidden>
-    <button id="img-prev" aria-label="Imagem do ano anterior">‹</button>
+    <button id="img-prev" aria-label="Foto anterior">‹</button>
     <span class="what"><small>Imagem de satélite</small><b id="img-year">Hoje</b><small id="img-src">Esri</small></span>
-    <button id="img-next" aria-label="Imagem do ano seguinte">›</button>
+    <button id="img-next" aria-label="Foto seguinte">›</button>
+    <button id="img-play" aria-label="Ver a evolução: todas as fotos em sequência" disabled><span aria-hidden="true">▶</span></button>
   </div>
 
   <div id="loading" role="status" hidden>Carregando</div>
@@ -197,6 +206,7 @@
   <script src="vendor/d3-array.min.js"></script>
   <script src="vendor/d3-contour.min.js"></script>
   <script src="enforcement.js"></script>
+  <script src="wayback.js"></script>
   <script src="app.js"></script>
   <script src="visual.js"></script>
 </body>
