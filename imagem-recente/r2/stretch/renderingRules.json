@@ -1,0 +1,233 @@
+{
+ "dra": {
+  "rasterFunction": "Natural Color with DRA"
+ },
+ "natural_color_fixo_esri": {
+  "rasterFunction": "Natural Color"
+ },
+ "stretch_A": {
+  "rasterFunction": "Stretch",
+  "rasterFunctionArguments": {
+   "StretchType": 5,
+   "Min": 0,
+   "Max": 255,
+   "DRA": false,
+   "Statistics": [
+    [
+     1400,
+     3000,
+     0,
+     0
+    ],
+    [
+     1650,
+     2900,
+     0,
+     0
+    ],
+    [
+     1900,
+     2900,
+     0,
+     0
+    ]
+   ],
+   "Raster": {
+    "rasterFunction": "ExtractBand",
+    "rasterFunctionArguments": {
+     "BandIDs": [
+      3,
+      2,
+      1
+     ]
+    }
+   },
+   "UseGamma": false
+  },
+  "outputPixelType": "U8",
+  "variableName": "Raster"
+ },
+ "stretch_B_gamma": {
+  "rasterFunction": "Stretch",
+  "rasterFunctionArguments": {
+   "StretchType": 5,
+   "Min": 0,
+   "Max": 255,
+   "DRA": false,
+   "Statistics": [
+    [
+     1400,
+     3000,
+     0,
+     0
+    ],
+    [
+     1650,
+     2900,
+     0,
+     0
+    ],
+    [
+     1900,
+     2900,
+     0,
+     0
+    ]
+   ],
+   "Raster": {
+    "rasterFunction": "ExtractBand",
+    "rasterFunctionArguments": {
+     "BandIDs": [
+      3,
+      2,
+      1
+     ]
+    }
+   },
+   "UseGamma": true,
+   "Gamma": [
+    1.3,
+    1.3,
+    1.3
+   ]
+  },
+  "outputPixelType": "U8",
+  "variableName": "Raster"
+ },
+ "stretch_C": {
+  "rasterFunction": "Stretch",
+  "rasterFunctionArguments": {
+   "StretchType": 5,
+   "Min": 0,
+   "Max": 255,
+   "DRA": false,
+   "Statistics": [
+    [
+     1350,
+     2800,
+     0,
+     0
+    ],
+    [
+     1600,
+     2700,
+     0,
+     0
+    ],
+    [
+     1850,
+     2700,
+     0,
+     0
+    ]
+   ],
+   "Raster": {
+    "rasterFunction": "ExtractBand",
+    "rasterFunctionArguments": {
+     "BandIDs": [
+      3,
+      2,
+      1
+     ]
+    }
+   },
+   "UseGamma": false
+  },
+  "outputPixelType": "U8",
+  "variableName": "Raster"
+ },
+ "stretch_D_gamma": {
+  "rasterFunction": "Stretch",
+  "rasterFunctionArguments": {
+   "StretchType": 5,
+   "Min": 0,
+   "Max": 255,
+   "DRA": false,
+   "Statistics": [
+    [
+     1350,
+     2800,
+     0,
+     0
+    ],
+    [
+     1600,
+     2700,
+     0,
+     0
+    ],
+    [
+     1850,
+     2700,
+     0,
+     0
+    ]
+   ],
+   "Raster": {
+    "rasterFunction": "ExtractBand",
+    "rasterFunctionArguments": {
+     "BandIDs": [
+      3,
+      2,
+      1
+     ]
+    }
+   },
+   "UseGamma": true,
+   "Gamma": [
+    1.5,
+    1.5,
+    1.5
+   ]
+  },
+  "outputPixelType": "U8",
+  "variableName": "Raster"
+ },
+ "stretch_E_gamma": {
+  "rasterFunction": "Stretch",
+  "rasterFunctionArguments": {
+   "StretchType": 5,
+   "Min": 0,
+   "Max": 255,
+   "DRA": false,
+   "Statistics": [
+    [
+     1250,
+     3200,
+     0,
+     0
+    ],
+    [
+     1500,
+     3000,
+     0,
+     0
+    ],
+    [
+     1750,
+     3000,
+     0,
+     0
+    ]
+   ],
+   "Raster": {
+    "rasterFunction": "ExtractBand",
+    "rasterFunctionArguments": {
+     "BandIDs": [
+      3,
+      2,
+      1
+     ]
+    }
+   },
+   "UseGamma": true,
+   "Gamma": [
+    1.3,
+    1.3,
+    1.3
+   ]
+  },
+  "outputPixelType": "U8",
+  "variableName": "Raster"
+ }
+}

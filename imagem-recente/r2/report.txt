@@ -1,0 +1,89 @@
+IMAGEM RECENTE: 2ª RODADA, branch imagem-recente @ e896a59 (29/11/2026)
+Mesmo método: Edge headless (playwright-core), 1440x900, dpr 1, ?imagem=recente, map.jumpTo, 8 s + "idle".
+Dados da branch data em site/data, servidor local. Console sem erros de JS (só o 404 do favicon.ico local).
+Nenhum pedido ao sentinel.arcgis.com falhou: todos HTTP 200, sem requestfailed.
+
+------------------------------------------------------------------
+A) PRINTS (r2/*.png)
+------------------------------------------------------------------
+madeira_z10.png (-65.0,-9.4 z10): rótulo "24 SET 2026", 9/9 tiles JPEG, nenhum vazio.
+  Sem nuvem e sem névoa: a ordem por menos nuvem resolveu.
+  EMENDAS MUITO FORTES: cada tile tem brilho/cor diferente, num xadrez nítido (um tile claro azulado, outro escuro).
+madeira_z11.png (z11): "24 SET 2026", 9/9 JPEG. Sem nuvem. Emendas fortes: o tile de cima à esquerda é verde-claro,
+  os do meio são marrom-escuros e o de baixo é quase preto. É o pior defeito que sobrou.
+madeira_z13.png (z13): "24 SET 2026", 9/9 JPEG. Garimpo bem visível e sem nuvem. Emendas fortes: o tile de cima à
+  direita parece outra imagem (verde, claro), e o resto é escuro.
+  Conferi com a Nítida escondida (diag_madeira_z11_so_s2.png e diag_madeira_z13_so_s2.png): é tudo Sentinel. As
+  diferenças são só o DRA, que estica a cor de cada tile separado: tile só de floresta fica claro e verde, tile com
+  rio ou garimpo fica escuro.
+yanomami_z11.png (-63.6,2.9 z11): rótulo "21 SET 2026", mas os 9/9 tiles vieram PNG VAZIO (1.096 B). O que aparece
+  é a Nítida (Esri) cheia, com as nuvens dela. O rótulo de data engana, porque a imagem mostrada não é de 21/09.
+  CAUSA (abaixo, item B): a cena de 21/09 (a de menos nuvem, 0,152) está quebrada no servidor.
+tapajos_z11.png (-55.9,-6.3 z11): "31 AGO 2026", 8/8 JPEG, nenhum vazio. Quase sem nuvem (poucas nuvenzinhas).
+  Emenda vertical bem visível no meio (metade esquerda mais clara e esverdeada, direita mais escura), mais uma faixa
+  clara no topo. Atenção: 31/08 é exatamente o 1º dia da janela de 90 dias e sai dela amanhã. Aí a cena de menos
+  nuvem passa a ser a de 20/09 (0,004), que também está quebrada (item B): no teste, 69 % da área vem vazia.
+madeira_z9.png (z9): Nítida (Esri) cheia, selo "APROXIME", 0 pedidos ao Sentinel. OK.
+  Detalhe: a nota diz "Aproxime o mapa (escala de 2 km)", mas a camada aparece em z9.5, onde a régua do mapa mostra
+  ~10 km (z10 = 5 km, z11 = 3 km). O "2 km" não bate com a régua.
+
+------------------------------------------------------------------
+B) TILES VAZIOS: CENAS QUEBRADAS NO SERVIÇO
+------------------------------------------------------------------
+Testei cada cena dos últimos 90 dias com lockRaster nos três lugares (63 cenas):
+  todas renderizam, MENOS 2: 28614293 (Yanomami, 21/09, nuvem 0,152) e 28598270 (Tapajós, 20/09, nuvem 0,004).
+  As duas são as únicas com datatype_format = 'Cloned' E recenttiles NULL. As 'Cloned' com recenttiles = 'Yes'
+  funcionam, e as 'Caching' também.
+  Com MT_FIRST, se a primeira cena da ordem está quebrada o serviço NÃO cai para a próxima: devolve PNG vazio.
+  Como as quebradas têm pouca nuvem, a ordem por nuvem tende a escolher justamente elas.
+Filtro que resolve (testado):
+  where = "cloudcover <= 0.3 AND acquisitiondate >= date '...' AND (datatype_format <> 'Cloned' OR recenttiles = 'Yes')"
+  Yanomami: sem o filtro, PNG vazio; com o filtro, JPEG 100 % (cena de 08/11, nuvem 0,232). Ver r2/yanomami/.
+  Tapajós a partir de amanhã (desde 01/09): sem o filtro, 31 % opaco; com o filtro, 100 %.
+  O mesmo where tem que ir na query da data (s2rDate), para o rótulo mostrar a cena que de fato aparece.
+  Tamanho do problema: nos últimos 90 dias há 942.210 cenas, 35.834 'Cloned' e 18.070 'Cloned' sem recenttiles
+  (~1,9 %). Não testei todas; a regra vale para as 63 que testei.
+
+------------------------------------------------------------------
+C) EMENDAS: STRETCH FIXO NO LUGAR DO DRA (r2/stretch/)
+------------------------------------------------------------------
+Bandas (bandNames): 0 B1_Aerosols, 1 B2_Blue, 2 B3_Green, 3 B4_Red, 4..12 (RedEdge, NIR, SWIR...). U16, L1C.
+  Então RGB = BandIDs [3,2,1]. O serviço não publica statistics (min/max/mean vazios).
+Valores medidos com getSamples (100 pontos em 20 km no Madeira, cena de 24/09): os valores têm offset de +1000
+  (baseline N0512/N0513), ou seja, valor = refletância x 10000 + 1000.
+  B4 vermelho: p2 1482, mediana 1526, p98 2573, máx 2928
+  B3 verde:    p2 1783, mediana 1831, p98 2255, máx 2589
+  B2 azul:     p2 1950, mediana 1985, p98 2247, máx 2425
+  Floresta fica perto da mediana; garimpo e solo exposto, no topo.
+A cadeia Stretch(MinMax) + ExtractBand FUNCIONA no exportImage (HTTP 200 image/jpeg, sem erro).
+Pares lado a lado: duas janelas de 20 km encostadas (oeste em -65.0,-9.4 e leste logo ao lado), coladas em
+  1024x512, com marca vermelha na emenda. "dif" = diferença de brilho médio (soma RGB) nos 4 px de cada lado da emenda:
+  Madeira  DRA: dif 59.6 (emenda gritante)  | Natural Color fixo (Esri): 1.7, mas lavado e esverdeado
+  Madeira  stretch A 4.4 | B 5.1 | C 4.9 | D 5.0 | E 3.5   -> sem emenda visível em nenhum
+  Tapajós  DRA: -93.4 (emenda gritante)     | B 15.4 | C 15.5 | E 11.6 (diferença real do terreno, sem emenda visível)
+  Yanomami DRA: -4.8 (os dois tiles por acaso parecidos) | B 16.0 | C 14.7 | E 12.5 (sem emenda visível)
+Visual:
+  A (1400-3000/1650-2900/1900-2900, sem gamma): escuro demais.
+  C (1350-2800/1600-2700/1850-2700, sem gamma): bom no Madeira, mas o Tapajós fica preto e o rio estoura em branco.
+  B e D (gamma 1,3/1,5): no Madeira, D fica lavado.
+  E (1250-3200/1500-3000/1750-3000, gamma 1,3): O MELHOR. Floresta verde-escura nos três lugares, garimpo claro e
+    destacado, rio do Tapajós sem estourar, nenhuma emenda entre tiles. Fica um pouco menos contrastado que o DRA no
+    garimpo do Madeira, mas é uniforme.
+  O que continua (não é emenda de tile): limite entre CENAS de datas diferentes (faixa reta mais clara ou mais
+  escura onde termina uma cena). Isso vem do mosaico, não do stretch.
+
+MELHOR renderingRule (E):
+{"rasterFunction":"Stretch","rasterFunctionArguments":{"StretchType":5,"Min":0,"Max":255,"DRA":false,"Statistics":[[1250,3200,0,0],[1500,3000,0,0],[1750,3000,0,0]],"Raster":{"rasterFunction":"ExtractBand","rasterFunctionArguments":{"BandIDs":[3,2,1]}},"UseGamma":true,"Gamma":[1.3,1.3,1.3]},"outputPixelType":"U8","variableName":"Raster"}
+(todas as variantes testadas estão em r2/stretch/renderingRules.json)
+Observação: o site ainda aplica raster-brightness-max 0.72 e saturation -0.4 na camada (dimSat); com o stretch E a
+  imagem já sai mais escura que com o DRA, então talvez valha aliviar o dimSat nessa camada.
+
+------------------------------------------------------------------
+RESUMO
+------------------------------------------------------------------
+1. Nuvem resolvida (Madeira e Tapajós limpos).
+2. Emendas entre tiles estão piores sem nuvem: trocar "Natural Color with DRA" pelo stretch E acima.
+3. Cenas 'Cloned' sem recenttiles vêm vazias e o MT_FIRST não cai para a próxima: somar
+   "AND (datatype_format <> 'Cloned' OR recenttiles = 'Yes')" ao where do mosaico e da query da data.
+   Sem isso, o Yanomami fica sem imagem hoje e o Tapajós a partir de amanhã.
+4. z9: Nítida + "aproxime", OK. Só o texto "escala de 2 km" não bate com a régua (~10 km em z9.5).
