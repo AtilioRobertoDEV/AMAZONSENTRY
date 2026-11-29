@@ -1991,6 +1991,7 @@ function layersChanged() {
   $$('.layer[data-layer]').forEach((b) => b.setAttribute('aria-pressed', String(state.on[b.dataset.layer])));
   $('#legal-opt').hidden = !state.on.mining || !state.legalIdx;
   LAYERS.forEach(drawLayer);
+  if (!state.tl) drawLegalShapes();
   drawAir();
   drawAirKey();
   if (state.mode !== 'radar') writeLede();
