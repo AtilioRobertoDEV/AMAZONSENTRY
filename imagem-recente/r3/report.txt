@@ -1,0 +1,27 @@
+IMAGEM RECENTE: 3ª RODADA, SITE PUBLICADO (main fe037ed), 29/11/2026
+https://atiliorobertodev.github.io/AMAZONSENTRY/?imagem=recente. O app.js publicado já tem S2R_RENDER (stretch E),
+o filtro de cenas 'Cloned' e o texto novo. Mesmo método das rodadas anteriores: Edge headless, 1440x900, dpr 1,
+map.jumpTo, 8 s + "idle".
+Todos os pedidos ao sentinel.arcgis.com: HTTP 200 image/jpeg, nenhum PNG vazio, nenhum requestfailed.
+Console: só um 404, o /favicon.ico (o site não tem ícone). Nenhum erro de JS.
+
+madeira_z10.png: "24 SET 2026", 9/9 tiles com imagem. Sem emenda entre tiles. Perto da borda direita há uma faixa
+  vertical mais clara: é o limite de outra cena (outra data), não emenda de tile. Cor ok, floresta verde-oliva,
+  um pouco chapada.
+madeira_z11.png: "24 SET 2026", 9/9 com imagem. Uniforme, sem nenhuma emenda. O garimpo aparece claro. A floresta
+  fica um pouco acinzentada e de pouco contraste, mas não escura.
+madeira_z13.png: "24 SET 2026", 9/9 com imagem. Sem emenda. Garimpo nítido e bem destacado (rosado/claro). A
+  floresta é um verde-acinzentado meio lavado, sem textura: o mais "chapado" dos prints, mas legível.
+yanomami_z11.png: "8 NOV 2026", 9/9 com imagem: o filtro resolveu o vazio da 2ª rodada. Sem emenda.
+  Muita nuvem (~30-40 % da tela): é a cena de menos nuvem dos 90 dias ali (cloudcover 0,23). As nuvens estouram
+  em branco puro. A área aberta embaixo, no centro, aparece em rosa/marrom. Cor da floresta boa, verde-escura.
+tapajos_z11.png: "31 AGO 2026", 8/8 com imagem. Sem emenda (a emenda vertical da 2ª rodada sumiu). Bom contraste:
+  floresta verde bem escura, quase preta nas partes densas, e pastos e garimpo claros. O rio estoura em branco.
+  É o mais escuro dos prints, mas é bem legível.
+  Obs.: a cena de 31/08 sai da janela de 90 dias amanhã. Com o filtro, a próxima não vem mais vazia (testado na 2ª rodada).
+madeira_z9.png: Nítida (Esri) cheia, selo "APROXIME", nenhum pedido ao Sentinel. Nota: "Aproxime o mapa (escala de
+  10 km ou menos)...", que agora bate com a régua (10 km). OK.
+
+RESUMO: nenhum tile vazio, nenhuma emenda entre tiles e datas coerentes com a imagem. A cor é consistente entre
+lugares: o Madeira fica um pouco chapado/acinzentado de perto e o Tapajós um pouco escuro, ambos aceitáveis. O que
+sobra é do próprio dado: nuvem onde não há cena limpa (Yanomami) e o limite reto entre cenas de datas diferentes.
