@@ -124,8 +124,10 @@ mapa (marcadas a olho em `airstrip_reports.json`), e 4 estradas que voltariam fi
 
 Pistas apontadas por quem usa o site (coordenadas copiadas do popup) entram em `pipeline/airstrip_reports.json`
 e passam pela mesma conferência no Sentinel-2. O detector também varre a imagem em volta dos garimpos atrás de
-pistas que ninguém mapeou, mas o que só ele acha continua fora do mapa (`SHOW_DETECTOR` em `airstrips.py`):
-em 1/12/2026 conferimos na foto de alta resolução o que a rede aprova, e das 159 pistas confirmadas 146 já
-estavam no mapa, no OSM ou na ANAC. Entre as faixas que ainda não estão, mesmo no corte mais alto (97%) só
-1 em 6 a 8 é pista; o resto é estrada de terra reta em pasto. As 11 pistas novas confirmadas na foto entraram
-em `airstrip_reports.json` (fonte "busca conferida a olho").
+pistas que ninguém mapeou (`SHOW_DETECTOR` em `airstrips.py`). Em 1/12/2026 conferimos na foto de alta
+resolução o que a rede aprova, e das 159 pistas confirmadas 146 já estavam no mapa, no OSM ou na ANAC. Entre
+as faixas que ainda não estão, mesmo no corte mais alto (97%) só 1 em 6 a 8 é pista; o resto é estrada de
+terra reta em pasto. As 11 pistas novas confirmadas na foto entraram em `airstrip_reports.json` (fonte "busca
+conferida a olho") e as faixas que a foto mostrou não serem pista ficam na lista `nao`. Desde 1/12/2026 o que
+só a busca acha, com chance de 97% ou mais, também vai para o mapa, marcado no popup como "IA do site, ainda
+não conferida a olho".

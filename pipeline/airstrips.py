@@ -690,9 +690,11 @@ def analyze(c, years):
 # terra, rio, canal e fileira de cavas de garimpo. Quem separa é a rede própria
 # (airstrip_net.py), que olha a "foto" inteira de cada faixa no Sentinel-2. O que ela
 # aprova entra como candidata e passa pela mesma checagem ano a ano.
-SHOW_DETECTOR = False
+# Validação (1/12/2026, conferida na foto de alta resolução): mesmo acima de 97%, só 1 em 6 a 8 achados
+# que ainda não estão no mapa é pista; o site avisa que essas não foram conferidas a olho.
+SHOW_DETECTOR = True
 P_KEEP = 0.3       # chance mínima (modelo) para uma pista indicada por OSM/OurAirports/MapBiomas ficar no mapa
-P_DETECTOR = 0.8   # chance mínima (rede) para uma pista achada só pelo detector
+P_DETECTOR = 0.97  # chance mínima (rede) para uma pista achada só pelo detector
 P_KEEP_NET = 0.1   # chance mínima (rede) para as demais, quando a rede já deu nota (senão vale o modelo antigo e P_KEEP)
 P_KEEP_BOTH = 0.5  # se o modelo antigo também acha pouco (< P_KEEP), a rede precisa dar ao menos isto
 RESCAN_DAYS = 120  # janela varrida há mais tempo que isso é varrida de novo (pista nova surge)

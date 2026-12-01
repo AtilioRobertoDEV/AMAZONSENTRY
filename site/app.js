@@ -860,7 +860,7 @@ function airYears(r, first) {
   }).join('')}</div>`;
 }
 
-const SRC_NAMES = [[1, 'OpenStreetMap'], [2, 'OurAirports'], [4, 'MapBiomas'], [8, 'detector do site'], [16, 'apontada por quem usa o site'], [32, 'busca do site em volta dos garimpos, conferida a olho']];
+const SRC_NAMES = [[1, 'OpenStreetMap'], [2, 'OurAirports'], [4, 'MapBiomas'], [8, 'IA do site, achada sozinha e ainda não conferida a olho (cerca de 1 em 6 a 8 desses achados é pista)'], [16, 'apontada por quem usa o site'], [32, 'busca do site em volta dos garimpos, conferida a olho']];
 
 function airPopup(i, ll) {
   const doc = state.air, r = doc.data[i], first = doc.first_year || 2017;
