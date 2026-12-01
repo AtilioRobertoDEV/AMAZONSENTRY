@@ -103,17 +103,29 @@ Prioridade: as pistas a até 20 km de garimpo ou dentro de terra indígena vêm 
 amazônica. As do Cerrado, do Pantanal e da transição do Mato Grosso ([ecorregiões RESOLVE 2017](https://ecoregions.appspot.com/),
 CC-BY 4.0), quase sempre de fazenda, ficam escondidas no tipo "Fora da floresta".
 
-Modelo próprio (`pipeline/airstrip_model.py`): cada pista confirmada na imagem é medida em seis bandas do
-Sentinel-2 (cor da superfície, largura real, se a faixa continua depois das pontas, o que sai das cabeceiras,
-faixas paralelas em volta) e um conjunto de árvores dá a chance de ser pista. Treino: 1.876 pistas desenhadas
-no OSM contra 1.369 trechos retos de estradas de terra, asfalto, ruas e rios do OSM em volta delas
-(`.github/workflows/train-airstrips.yml` junta e mede os exemplos; `python airstrip_model.py train` grava
-`airstrip_model.json`). Na validação por região (quadros de 1°), 91% das pistas passam e só 10-13% dos rios,
-ruas e asfalto; estrada de terra ainda passa em ~45%. Pistas com chance abaixo de 30% saem do mapa. O detector
-segue desligado: o modelo ainda aprova estrada de terra larga e fileira de cavas de garimpo. Em 23/11/2026 conferimos a olho 96 achados do detector
-(2 pistas, 28 cavas de garimpo, 64 estradas); eles entram no treino com peso maior (`pipeline/airstrip_labels.json`).
+Rede própria (`pipeline/airstrip_net.py`): cada pista confirmada na imagem é recortada do Sentinel-2 já
+deitada no meio do recorte (400 m x 1,9 km, seis bandas de 10-20 m mais NDVI, água e umidade), para a rede ver
+a faixa inteira, as pontas, o que continua depois delas e o entorno. São duas redes convolucionais pequenas
+(uma delas compara a faixa com o que vem depois das pontas) e a chance é a média delas, nas duas imagens limpas
+mais recentes. A conta roda só com numpy (`airstrip_net.npz`, ~0,5 MB); o treino (`airstrip_net_train.py`,
+JAX) junta pistas e estradas, ruas, asfalto e rios do OSM, as faixas retas que o detector acha em volta de
+48 mil janelas de garimpo (rotuladas pela pista conhecida embaixo) e 632 faixas conferidas na foto de alta
+resolução (`pipeline/airstrip_esri.json`, que valem mais que os rótulos automáticos). Nessa conferência,
+14% dos rótulos antigos feitos a olho no Sentinel-2 estavam errados. Validação por região que a rede nunca
+viu (validação cruzada em três faixas de longitude): com corte de 30%, ficam 92% das pistas e passam 20% das
+estradas de terra (no modelo antigo de árvores, `airstrip_model.py`, ~45%), 12% do asfalto, 6% das ruas e
+nenhum rio; com corte de 10%, ficam 97% das pistas e passam 33% das estradas de terra, 23% do asfalto, 12% das
+ruas e 2% dos rios. Em Kayapó e Yanomami, fora do treino, as 60 faixas que a rede dá acima de 90% são todas
+pista. No mapa, uma pista sai quando a rede dá menos de 10%, ou menos de 50% e o modelo antigo também dá
+menos de 30%; enquanto a rede não olhou uma pista, vale a nota do modelo antigo. Conferimos na foto as 64
+pistas do mapa que a rede tira: 43 eram estrada, rio, pivô de irrigação, represa ou rua, 14 não dava para
+dizer e 7 eram pista (5 delas perto de garimpo, em floresta, onde a rede ainda erra mais). Essas 7 ficam no
+mapa (marcadas a olho em `airstrip_reports.json`), e 4 estradas que voltariam ficam na lista `nao` do mesmo arquivo.
 
 Pistas apontadas por quem usa o site (coordenadas copiadas do popup) entram em `pipeline/airstrip_reports.json`
 e passam pela mesma conferência no Sentinel-2. O detector também varre a imagem em volta dos garimpos atrás de
-pistas que ninguém mapeou. Por enquanto o que só ele acha não vai para o mapa: na conferência por amostra,
-a maior parte era estrada, rio ou canal de garimpo (`SHOW_DETECTOR` em `airstrips.py`).
+pistas que ninguém mapeou, mas o que só ele acha continua fora do mapa (`SHOW_DETECTOR` em `airstrips.py`):
+em 1/12/2026 conferimos na foto de alta resolução o que a rede aprova, e das 159 pistas confirmadas 146 já
+estavam no mapa, no OSM ou na ANAC. Entre as faixas que ainda não estão, mesmo no corte mais alto (97%) só
+1 em 6 a 8 é pista; o resto é estrada de terra reta em pasto. As 11 pistas novas confirmadas na foto entraram
+em `airstrip_reports.json` (fonte "busca conferida a olho").

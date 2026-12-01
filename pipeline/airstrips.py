@@ -40,7 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common as C  # noqa: E402
 import sentinel2 as S2  # noqa: E402
 
-VERSION = "v3"          # varredura em volta dos garimpos (v3: janelas de 1,5 km, várias faixas por janela)
+VERSION = "v4"          # varredura em volta dos garimpos (v4: faixas com a nota da rede airstrip_net)
 RESULTS_VERSION = "v4"  # checagem ano a ano (v4: água por MNDWI, rumo conhecido)
 OUT = C.DATA_DIR / "airstrips"
 CACHE = C.DATA_DIR / "_cache" / "airstrips"
@@ -352,7 +352,7 @@ def from_reports():
     doc = json.loads(REPORTS.read_text()) if REPORTS.exists() else {}
     # src "busca": achada pela busca densa em volta dos garimpos e conferida a olho na imagem
     cands = [{"lon": float(r["lon"]), "lat": float(r["lat"]), "src": r.get("src", "apontada"), "name": r.get("nome", ""),
-              "ends": None, "closed": False} for r in doc.get("items", [])]
+              "ends": r.get("ends"), "closed": False} for r in doc.get("items", [])]
     print(f"  Apontadas: {len(cands)}")
     return cands, []
 
@@ -610,7 +610,7 @@ def analyze(c, years):
         return res
     # achada só pelo detector: estrada, rio e canal de rejeito também são faixas retas.
     # Pista acaba no mato numa ponta e, na outra, dá num acesso só ou numa clareira.
-    if c.get("srcs") == ["detector"] and not (SHOW_DETECTOR and model_ready()):
+    if c.get("srcs") == ["detector"] and not (SHOW_DETECTOR and net_ready()):
         ends = sorted(S2.end_branches(imgs[yref][0], th, ry, a, b, side_ndvi - OPEN_T), key=lambda e: e[1])
         res["branches"] = [[round(f, 2), n] for f, n in ends]
         if ends[0][1] > 0 or not (ends[1][1] <= 1 or ends[1][0] >= 0.4):
@@ -685,16 +685,17 @@ def analyze(c, years):
 
 # ------------------------------------------------------------------ busca de pistas novas
 # Além das candidatas conhecidas, o detector varre a imagem mais recente em volta
-# dos garimpos (janelas de 2 km em cada quadro de ~2 km com garimpo). O que ele
-# acha entra como candidata e passa pela mesma checagem ano a ano.
-# Pistas achadas só pelo detector: na conferência por amostra (nov/2026) só 1 em cada 4
-# era pista; o resto era estrada, rio ou canal de garimpo. O modelo próprio
-# (airstrip_model.py) já tira bem rio, rua e asfalto, mas ainda aprova estrada de terra
-# larga e fileira de cavas de garimpo, que não estão nos exemplos de treino. Fica
-# desligado até o treino ganhar esses exemplos.
+# dos garimpos (janelas de 2 km a cada ~1,5 km, até ~3 km de algum garimpo). Ele acha
+# toda faixa reta de solo exposto com mato dos lados: pista, mas também estrada de
+# terra, rio, canal e fileira de cavas de garimpo. Quem separa é a rede própria
+# (airstrip_net.py), que olha a "foto" inteira de cada faixa no Sentinel-2. O que ela
+# aprova entra como candidata e passa pela mesma checagem ano a ano.
 SHOW_DETECTOR = False
 P_KEEP = 0.3       # chance mínima (modelo) para uma pista indicada por OSM/OurAirports/MapBiomas ficar no mapa
-P_DETECTOR = 0.8   # chance mínima para uma pista achada só pelo detector
+P_DETECTOR = 0.8   # chance mínima (rede) para uma pista achada só pelo detector
+P_KEEP_NET = 0.1   # chance mínima (rede) para as demais, quando a rede já deu nota (senão vale o modelo antigo e P_KEEP)
+P_KEEP_BOTH = 0.5  # se o modelo antigo também acha pouco (< P_KEEP), a rede precisa dar ao menos isto
+RESCAN_DAYS = 120  # janela varrida há mais tempo que isso é varrida de novo (pista nova surge)
 
 
 def model_ready():
@@ -702,10 +703,58 @@ def model_ready():
     return AM.MODEL.exists()
 
 
+def net_ready():
+    import airstrip_net as N
+    return N.load() is not None
+
+
 def pista_chance(r):
     import airstrip_model as AM
     p = AM.predict(r.get("x")) if r.get("x") and r.get("x_v") == AM.FEAT_V else None
     return None if p is None else round(p, 2)
+
+
+_NET_ID = []
+
+
+def chance_of(c, r):
+    """(chance de ser pista, corte mínimo): a da rede quando ela já olhou a faixa, senão a do modelo antigo."""
+    if c["srcs"] == ["detector"]:
+        return c.get("p_net"), P_DETECTOR
+    if not _NET_ID:
+        import airstrip_net as N
+        _NET_ID.append(N.model_id() if net_ready() else None)
+    if _NET_ID[0] and r.get("p_net_id") == _NET_ID[0] and r.get("p_net") is not None:
+        g = pista_chance(r)
+        return round(r["p_net"], 2), (P_KEEP_BOTH if g is not None and g < P_KEEP else P_KEEP_NET)
+    return pista_chance(r), P_KEEP
+
+
+def classify_net(sites, items, workers, budget_min):
+    """Nota da rede (airstrip_net) para cada pista confirmada na imagem; refeita quando a rede muda."""
+    if not net_ready():
+        return
+    import airstrip_net as N
+    nid = N.model_id()
+    todo = [items[key_of(c)] for c in sites if key_of(c) in items and items[key_of(c)].get("ends")
+            and items[key_of(c)].get("status") not in (None, "sem confirmação") and items[key_of(c)].get("p_net_id") != nid]
+    print(f"Rede de pistas: {len(todo)} para dar nota")
+    deadline = time.time() + budget_min * 60
+    with ThreadPoolExecutor(workers) as ex:
+        futs = {ex.submit(N.chance, r["ends"]): r for r in todo}
+        for f in as_completed(futs):
+            r = futs[f]
+            try:
+                p = f.result()
+            except Exception as e:  # noqa: BLE001
+                print(f"  ! rede: {str(e)[:120]}")
+                continue
+            r["p_net"] = None if p is None else round(p, 3)
+            r["p_net_id"] = nid
+            if time.time() > deadline:
+                for g in futs:
+                    g.cancel()
+                break
 
 
 def classify(sites, items, workers, budget_min):
@@ -733,6 +782,8 @@ def classify(sites, items, workers, budget_min):
                 for g in futs:
                     g.cancel()
                 break
+
+
 SCAN_SCORE = 0.2
 SCAN_STRIDE = 0.0135   # janelas de 2 km a cada ~1,5 km
 SCAN_NEAR = 0.03       # até ~3 km de algum garimpo detectado
@@ -760,7 +811,7 @@ def _line_ends(epsg, x0, y1, th, ry, a, b):
     (ax_, ay_), (bx_, by_) = S2.unrotate(th, ry, a), S2.unrotate(th, ry, b)
     pts = np.array([[x0 + (ax_ + .5) * S2.PX, y1 - (ay_ + .5) * S2.PX], [x0 + (bx_ + .5) * S2.PX, y1 - (by_ + .5) * S2.PX]])
     lo, la = S2.to_lonlat(epsg, pts[:, 0], pts[:, 1])
-    return [[round(lo[0], 5), round(la[0], 5)], [round(lo[1], 5), round(la[1], 5)]]
+    return [[round(float(lo[0]), 5), round(float(la[0]), 5)], [round(float(lo[1]), 5), round(float(la[1]), 5)]]
 
 
 def _full_extent(con, rx):
@@ -788,13 +839,9 @@ def _refine(tile, year, ends, th0):
     return _line_ends(epsg, x0, y1, th, ry, a, b)
 
 
-def scan_one(cell, years):
-    """Até SCAN_LINES faixas retas na janela (a melhor, apaga, a próxima...), cada uma
-    com as medidas do modelo próprio. O modelo decide depois quais parecem pista."""
-    import airstrip_model as AM
-    lon, lat = cell[0] * SCAN_STRIDE, cell[1] * SCAN_STRIDE
-    if not in_legal([lon], [lat])[0]:
-        return []
+def scan_lines(lon, lat, years, n_lines=SCAN_LINES, search=None):
+    """Até n_lines faixas retas na janela de 2 km (a melhor, apaga, a próxima...), na
+    imagem boa mais recente. None se não houver imagem boa."""
     tile = S2.tile_of(lat, lon)
     epsg, x0, y1 = S2.window_origin(tile, lon, lat)
     for y in (years[-1], years[-2]):
@@ -802,13 +849,13 @@ def scan_one(cell, years):
         if r is not None:
             break
     else:
-        return []
+        return None
     v, water, date = r
     v = v.copy()
     fill = float(np.nanmedian(v))
-    core = int(SCAN_STRIDE * 111000 / S2.PX / 2) + 8
+    core = search or int(SCAN_STRIDE * 111000 / S2.PX / 2) + 8
     out = []
-    for _ in range(SCAN_LINES):
+    for _ in range(n_lines):
         score, th, ry, rx, k = S2.line_response(v, search=core)
         if score < SCAN_SCORE:
             break
@@ -817,60 +864,97 @@ def scan_one(cell, years):
         fp = S2.footprint(th, ry, a, b, pad=2)
         wat = float(water[fp].mean()) if fp.any() else 0.0
         v[S2.footprint(th, ry, max(0, a - 3), b + 3, pad=4)] = fill    # apaga e procura a próxima
-        if not 300 <= (b - a + 1) * S2.PX <= 1800 or wat >= 0.2 or k > 3:
+        if not 300 <= (b - a + 1) * S2.PX <= 1800 or wat >= 0.2:
             continue
         ends = _line_ends(epsg, x0, y1, th, ry, a, b)
         ends = _refine(tile, y, ends, th) or ends
-        try:
-            m = AM.measure_example({"ends": ends})
-        except Exception:  # noqa: BLE001
-            m = None
-        if m:
-            out.append({"ends": ends, "x": [round(t, 4) for t in m[0]], "x_v": AM.FEAT_V})
+        out.append({"ends": ends, "score": round(float(score), 3), "date": date})
     return out
 
 
+def _score_lines(lines):
+    """Chance de pista (rede) para cada faixa: média das duas cenas boas mais recentes."""
+    import airstrip_net as N
+    for ln in lines:
+        try:
+            ln["p"] = None if (p := N.chance(ln["ends"])) is None else round(p, 3)
+        except Exception as e:  # noqa: BLE001
+            print(f"  ! rede: {str(e)[:120]}")
+            ln["p"] = None
+    return lines
+
+
+def scan_one(cell, years, net_id):
+    lon, lat = cell[0] * SCAN_STRIDE, cell[1] * SCAN_STRIDE
+    if not in_legal([lon], [lat])[0]:
+        return {"checked": dt.date.today().isoformat(), "lines": []}
+    lines = scan_lines(lon, lat, years)
+    if lines is None:
+        return {"checked": dt.date.today().isoformat(), "lines": [], "sem_imagem": True}
+    return {"checked": dt.date.today().isoformat(), "net": net_id, "lines": _score_lines(lines)}
+
+
+def rescore_one(entry, net_id):
+    _score_lines(entry["lines"])
+    entry["net"] = net_id
+    return entry
+
+
 def run_scan(budget_min, workers, years):
-    import airstrip_model as AM
+    """Varre as janelas em volta dos garimpos (retoma de onde parou; as mais antigas são
+    varridas de novo depois de RESCAN_DAYS) e devolve as faixas que a rede aprova."""
+    from concurrent.futures import ProcessPoolExecutor
+    import airstrip_net as N
+    net_id = N.model_id()
     p = CACHE / "scan.json"
     doc = C.read_json(p, {}) or {}
-    if doc.get("version") != VERSION or doc.get("x_v") != AM.FEAT_V:
-        doc = {"version": VERSION, "x_v": AM.FEAT_V, "cells": {}}
+    if doc.get("version") != VERSION:
+        doc = {"version": VERSION, "cells": {}}
     done = doc["cells"]
-    todo = [c for c in scan_cells() if f"{c[0]},{c[1]}" not in done]
-    print(f"Busca de pistas novas em volta de garimpos: {len(todo)} janelas a varrer ({len(done)} já varridas)")
+    old = (dt.date.today() - dt.timedelta(days=RESCAN_DAYS)).isoformat()
+    cells = scan_cells()
+    todo = [("scan", c) for c in cells if f"{c[0]},{c[1]}" not in done]
+    # rede nova: dá nota de novo às faixas já achadas (sem varrer outra vez)
+    todo += [("score", c) for c in cells if f"{c[0]},{c[1]}" in done and done[f"{c[0]},{c[1]}"].get("lines")
+             and done[f"{c[0]},{c[1]}"].get("net") != net_id]
+    todo += sorted((("scan", c) for c in cells if f"{c[0]},{c[1]}" in done and done[f"{c[0]},{c[1]}"].get("checked", "") < old),
+                   key=lambda t: done[f"{t[1][0]},{t[1][1]}"].get("checked", ""))
+    print(f"Busca de pistas novas em volta de garimpos: {len(todo)} janelas na fila ({len(done)} já varridas)")
     deadline = time.time() + budget_min * 60
-    n = found = 0
-    with ThreadPoolExecutor(workers) as ex:
+    n = 0
+    with ProcessPoolExecutor(workers) as ex:
         it = iter(todo)
         futs = {}
+
+        def submit():
+            job = next(it, None)
+            if job is None or time.time() > deadline:
+                return
+            kind, c = job
+            key = f"{c[0]},{c[1]}"
+            f = ex.submit(scan_one, c, years, net_id) if kind == "scan" else ex.submit(rescore_one, done[key], net_id)
+            futs[f] = key
+
         for _ in range(workers * 2):
-            c = next(it, None)
-            if c is not None:
-                futs[ex.submit(scan_one, c, years)] = c
+            submit()
         while futs:
             f = next(as_completed(list(futs)))
-            c = futs.pop(f)
+            key = futs.pop(f)
             try:
-                r = f.result()
-                done[f"{c[0]},{c[1]}"] = r
-                found += len(r)
+                done[key] = f.result()
             except Exception as e:  # noqa: BLE001
-                print(f"  ! busca {c}: {e}")
+                print(f"  ! busca {key}: {e}")
             n += 1
             if n % 500 == 0:
-                print(f"  {n}/{len(todo)} janelas, {found} faixas medidas")
+                print(f"  {n}/{len(todo)} janelas ({(time.time() - deadline + budget_min * 60) / 60:.0f} min)", flush=True)
                 C.write_json(p, doc)
-            if time.time() < deadline:
-                c = next(it, None)
-                if c is not None:
-                    futs[ex.submit(scan_one, c, years)] = c
+            submit()
     C.write_json(p, doc)
-    lines = [x for v in done.values() for x in (v or [])]
-    keep = [x for x in lines if (AM.predict(x["x"]) or 0) >= P_DETECTOR] if SHOW_DETECTOR and model_ready() else []
-    print(f"  varridas nesta rodada: {n}; faixas medidas no total: {len(lines)}; com cara de pista (modelo ≥ {P_DETECTOR}): {len(keep)}")
+    lines = [x for v in done.values() for x in (v.get("lines") or []) if v.get("net") == net_id]
+    keep = [x for x in lines if (x.get("p") or 0) >= P_DETECTOR] if SHOW_DETECTOR and net_id else []
+    print(f"  janelas nesta rodada: {n}; faixas com nota: {len(lines)}; com cara de pista (rede ≥ {P_DETECTOR}): {len(keep)}")
     return [{"lon": (x["ends"][0][0] + x["ends"][1][0]) / 2, "lat": (x["ends"][0][1] + x["ends"][1][1]) / 2,
-             "src": "detector", "name": "", "ends": x["ends"], "closed": False} for x in keep]
+             "src": "detector", "name": "", "ends": x["ends"], "closed": False, "p_net": x["p"]} for x in keep]
 
 
 # ------------------------------------------------------------------ garimpo
@@ -946,7 +1030,7 @@ def run(budget_min: float, workers: int, limit: int | None, scan_share: float):
     items = store["items"]
     stale_before = (dt.date.today() - dt.timedelta(days=45)).isoformat()
     fo = in_forest([c["lon"] for c in sites], [c["lat"] for c in sites])
-    if SHOW_DETECTOR and model_ready():
+    if SHOW_DETECTOR and net_ready():
         for k_ in [k_ for k_, v_ in items.items() if v_.get("why") == "estrada ou rio"]:
             items.pop(k_)
     todo = [c for c, f in sorted(zip(sites, fo), key=lambda t: not t[1]) if key_of(c) not in items]   # floresta primeiro
@@ -989,6 +1073,7 @@ def run(budget_min: float, workers: int, limit: int | None, scan_share: float):
     C.write_json(results_p, store)
     print(f"  conferidas nesta rodada: {done}; faltam {max(0, len(todo) - done)}")
     classify(sites, items, workers, max(5.0, (deadline - time.time()) / 60 + 20))
+    classify_net(sites, items, workers, max(5.0, (deadline - time.time()) / 60 + 20))
     C.write_json(results_p, store)
     write_output(sites, items, this_year)
 
@@ -1224,9 +1309,9 @@ def write_output(sites, items, this_year):
         det = c["srcs"] == ["detector"]
         if det and not SHOW_DETECTOR:
             continue
-        p = pista_chance(r)
+        p, cut = chance_of(c, r)
         told = bool({"apontada", "busca"} & set(c["srcs"]))   # vista a olho na imagem: o modelo não tira
-        if not told and (det and (p is None or p < P_DETECTOR) or p is not None and p < P_KEEP):
+        if not told and (det and (p is None or p < cut) or p is not None and p < cut):
             if r.get("status") not in (None, "sem confirmação"):
                 counts["parece estrada ou rio"] = counts.get("parece estrada ou rio", 0) + 1
             continue
@@ -1260,7 +1345,8 @@ def write_output(sites, items, this_year):
             round(x, 5), round(y, 5),
             r["ends"][0][0], r["ends"][0][1], r["ends"][1][0], r["ends"][1][1],
             r["length"], born[0], born[1], STATUS[r["status"]], r.get("last"), r.get("closed_since"),
-            km, src, s, (c["names"][0] if c.get("names") else "")[:60], cat, ti, prio, pista_chance(r),
+            km, src, s, (c["names"][0] if c.get("names") else "")[:60], cat, ti, prio,
+            chance_of(c, r)[0],
             c.get("code", ""),
         ])
     by_year = {}
