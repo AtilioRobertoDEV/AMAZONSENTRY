@@ -408,6 +408,8 @@ body.tl-on #timeline { display: none; }
 #brand { padding: 26px 28px 22px; }
 #brand h1 { margin: 0; font-size: 44px; line-height: .86; letter-spacing: -.015em; font-weight: 860; font-stretch: 125%; color: var(--tinta); }
 #brand p { margin: 10px 0 0; max-width: 31ch; color: var(--tinta-2); font-size: 13.5px; line-height: 1.4; }
+#to-lavras { display: inline-block; margin-top: 10px; font-size: 13.5px; font-weight: 650; color: var(--tinta); text-underline-offset: 3px; }
+#to-lavras:hover { text-decoration-thickness: 2px; }
 #rail-body { padding: 0 28px 28px; display: flex; flex-direction: column; }
 
 .block { padding: 14px 0 18px; border-top: 1.5px solid var(--tinta); }
@@ -548,6 +550,7 @@ body[data-mode="radar"] .rc button { background: transparent; color: var(--clara
   #brand { padding: 0 20px 12px; display: flex; align-items: baseline; gap: 12px; }
   #brand h1 { font-size: 26px; }
   #brand h1 br, #brand p { display: none; }
+  #to-lavras { margin: 0 0 0 auto; font-size: 13px; text-align: right; }
   #rail-body { padding: 0 20px 24px; }
   #lede { font-size: 16px; }
 }
