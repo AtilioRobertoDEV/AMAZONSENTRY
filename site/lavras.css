@@ -1,0 +1,152 @@
+/* Quem liberou a lavra: a página é o sedimento do Solimões (o papel); o ano a ano corre no Rio Negro, com o ouro em laterita. */
+
+@font-face {
+  font-family: "Archivo";
+  src: url(vendor/fonts/archivo-latin.woff2) format("woff2");
+  font-weight: 100 900; font-stretch: 62% 125%; font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Archivo";
+  src: url(vendor/fonts/archivo-latin-ext.woff2) format("woff2");
+  font-weight: 100 900; font-stretch: 62% 125%; font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113;
+}
+
+:root {
+  --negro: #1b140f;
+  --negro-2: #2a2019;
+  --negro-3: #382b21;
+  --solimoes: #d6be93;
+  --solimoes-2: #c9ae7f;
+  --tinta: #2a1e12;
+  --tinta-2: rgba(42, 30, 18, .7);
+  --regua: rgba(42, 30, 18, .22);
+  --laterita: #f3c34a;
+  --clarao: #fff3df;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --margem: clamp(20px, 5vw, 64px);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--solimoes); }
+body {
+  margin: 0; color: var(--tinta);
+  font-family: "Archivo", system-ui, sans-serif; font-size: 16px; line-height: 1.5;
+  font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.fine { font-size: 13px; color: var(--tinta-2); margin: 4px 0 14px; max-width: 60ch; }
+
+/* ------------------------------------------------------------- topo */
+#top { display: flex; gap: 22px; align-items: baseline; padding: 18px var(--margem) 0; font-size: 14px; }
+#top a { color: var(--tinta-2); text-decoration: none; font-weight: 560; }
+#top a:hover { color: var(--tinta); text-decoration: underline; text-underline-offset: 3px; }
+#top a[aria-current] { color: var(--tinta); font-weight: 680; }
+#top .marca { color: var(--tinta); font-weight: 860; font-stretch: 125%; letter-spacing: -.01em; margin-right: auto; }
+
+#abre { padding: clamp(34px, 7vw, 84px) var(--margem) 40px; }
+#abre h1 {
+  margin: 0; max-width: 11ch;
+  font-size: clamp(52px, 10.5vw, 148px); line-height: .84; letter-spacing: -.025em;
+  font-weight: 860; font-stretch: 125%;
+}
+#lede { margin: 26px 0 26px; max-width: 54ch; font-size: clamp(17px, 1.7vw, 21px); line-height: 1.4; font-weight: 460; min-height: 2.8em; }
+
+.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: rgba(42, 30, 18, .11); border-radius: 7px; }
+.seg button {
+  appearance: none; border: 0; background: none; border-radius: 5px; cursor: pointer;
+  padding: 8px 14px; font-size: 14px; font-weight: 620; font-stretch: 92%; white-space: nowrap;
+  transition: background .15s var(--ease), color .15s var(--ease);
+}
+.seg button:hover { background: rgba(42, 30, 18, .1); }
+.seg button[aria-pressed="true"] { background: var(--tinta); color: var(--solimoes); }
+.seg button:focus-visible { outline-offset: -2px; }
+
+/* ------------------------------------------------------------- o rio: ano a ano */
+#faixa {
+  position: relative; background: var(--negro); color: var(--clarao);
+  padding: 46px var(--margem) 26px; margin-top: 10px;
+}
+/* encontro das águas: o sedimento ondula sobre o rio */
+#faixa::before {
+  content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 22px; background: var(--solimoes);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='22'%3E%3Cpath d='M0 0V9C22 16 44 4 66 11S110 20 132 8 168 14 180 9V0Z'/%3E%3C/svg%3E") repeat-x;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='22'%3E%3Cpath d='M0 0V9C22 16 44 4 66 11S110 20 132 8 168 14 180 9V0Z'/%3E%3C/svg%3E") repeat-x;
+}
+#chart-wrap { position: relative; }
+#chart { display: block; width: 100%; overflow: visible; }
+#chart .bar { fill: var(--laterita); transition: opacity .2s var(--ease); }
+#chart .bar.off { opacity: .22; }
+#chart .bar.parcial { opacity: .55; }
+#chart .bar.parcial.off { opacity: .15; }
+#chart .bar:hover { fill: var(--clarao); }
+#chart .ref { stroke: rgba(255, 243, 223, .16); stroke-dasharray: 2 4; }
+#chart .reft { fill: rgba(255, 243, 223, .5); font-size: 12px; }
+#chart .pico { fill: var(--laterita); font-size: 14px; font-weight: 700; font-stretch: 110%; }
+#chart .ano { fill: rgba(255, 243, 223, .55); font-size: 12px; dominant-baseline: hanging; }
+#chart .gov { cursor: pointer; }
+#chart .gov rect { fill: var(--negro-2); transition: fill .15s var(--ease); }
+#chart .gov.par rect { fill: var(--negro-3); }
+#chart .gov text { fill: var(--clarao); font-size: 13px; font-weight: 640; font-stretch: 90%; pointer-events: none; }
+#chart .gov:hover rect { fill: #4a3a2c; }
+#chart .gov.on rect { fill: var(--clarao); }
+#chart .gov.on text { fill: var(--negro); }
+#chart .gov:focus-visible { outline: none; }
+#chart .gov:focus-visible rect { stroke: var(--clarao); stroke-width: 2; }
+#tip {
+  position: absolute; pointer-events: none; z-index: 2; white-space: nowrap;
+  background: var(--clarao); color: var(--negro); font-size: 13px; padding: 5px 9px; border-radius: 4px;
+}
+#tip b { font-weight: 760; margin-right: 4px; }
+.dica { margin: 10px 0 0; font-size: 13px; color: rgba(255, 243, 223, .62); }
+
+/* ------------------------------------------------------------- corpo */
+#corpo {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px clamp(32px, 6vw, 96px);
+  padding: 56px var(--margem) 40px; max-width: 1320px;
+}
+#corpo h2 { margin: 0; font-size: 30px; line-height: 1; font-weight: 820; font-stretch: 118%; letter-spacing: -.015em; }
+#corpo h3 { margin: 28px 0 0; font-size: 16px; font-weight: 700; }
+#ass-body p { margin: 10px 0 0; max-width: 58ch; }
+
+#corpo ol { list-style: none; margin: 0; padding: 0; }
+#corpo li { border-top: 1px solid var(--regua); }
+#corpo li:last-child { border-bottom: 1px solid var(--regua); }
+#corpo li > button, #corpo li > .lin {
+  display: grid; grid-template-columns: 1fr auto; column-gap: 14px; align-items: baseline;
+  width: 100%; padding: 9px 0 10px; text-align: left; background: none; border: 0;
+}
+#corpo li > button { cursor: pointer; }
+#corpo li > button:hover .nome { text-decoration: underline; text-underline-offset: 3px; }
+.nome { font-weight: 640; font-stretch: 96%; overflow-wrap: anywhere; }
+.sub { grid-column: 1; grid-row: 2; font-size: 13px; color: var(--tinta-2); }
+.val { grid-column: 2; grid-row: 1; font-weight: 700; font-stretch: 105%; white-space: nowrap; }
+.trilho { grid-column: 1 / -1; height: 5px; margin-top: 7px; background: rgba(42, 30, 18, .1); border-radius: 1px; }
+.trilho i { display: block; height: 100%; background: var(--tinta); opacity: .72; border-radius: 1px; transition: width .35s var(--ease); }
+#corpo li.on { background: rgba(42, 30, 18, .08); }
+#corpo li.on .trilho i { opacity: 1; }
+#corpo li.on .nome::after { content: " (escolhido)"; font-weight: 450; color: var(--tinta-2); }
+#corpo li.vazio { padding: 10px 0; color: var(--tinta-2); font-size: 14px; }
+#gov-list li > button { padding-left: 8px; padding-right: 8px; }
+
+/* ------------------------------------------------------------- método */
+#metodo { padding: 0 var(--margem) 56px; max-width: 1320px; }
+#metodo details { border-top: 1.5px solid var(--tinta); padding-top: 12px; }
+#metodo summary { cursor: pointer; font-weight: 700; }
+#metodo .txt { font-size: 14px; color: var(--tinta-2); max-width: 72ch; }
+#metodo .txt p { margin: 10px 0; }
+#metodo b { color: var(--tinta); }
+
+@media (max-width: 820px) {
+  #corpo { grid-template-columns: 1fr; gap: 44px; }
+  .seg button { padding: 8px 10px; font-size: 13px; }
+  #faixa { padding-left: 12px; padding-right: 12px; }
+  #chart .gov text { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

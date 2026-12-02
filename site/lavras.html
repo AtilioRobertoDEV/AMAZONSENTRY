@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Quem liberou a lavra: títulos de mineração na Amazônia Legal, ano a ano | Amazon Sentry</title>
+  <meta name="description" content="Quantos garimpos e concessões de lavra a ANM e o Ministério de Minas e Energia liberaram na Amazônia Legal em cada ano e em cada governo, desde 1995, e para quem.">
+  <meta name="theme-color" content="#d6be93">
+  <link rel="preload" href="vendor/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="lavras.css">
+</head>
+<body>
+  <nav id="top" aria-label="Seções do site">
+    <a class="marca" href="./">Amazon Sentry</a>
+    <a href="./">Mapa</a>
+    <a href="lavras.html" aria-current="page">Quem liberou a lavra</a>
+  </nav>
+
+  <header id="abre">
+    <h1>Quem liberou a&nbsp;lavra</h1>
+    <p id="lede" aria-live="polite">Carregando os títulos da ANM…</p>
+    <div class="seg" id="metric" role="group" aria-label="O que contar">
+      <button data-m="area" aria-pressed="true">Área de garimpo de ouro</button>
+      <button data-m="plg" aria-pressed="false">Garimpos de ouro</button>
+      <button data-m="conc" aria-pressed="false">Concessões de ouro</button>
+      <button data-m="todos" aria-pressed="false">Todos os títulos</button>
+    </div>
+  </header>
+
+  <section id="faixa" aria-labelledby="faixa-h">
+    <h2 id="faixa-h" class="sr">Ano a ano</h2>
+    <div id="chart-wrap">
+      <svg id="chart" role="img" aria-labelledby="chart-desc"></svg>
+      <p id="chart-desc" class="sr"></p>
+      <div id="tip" hidden></div>
+    </div>
+    <p class="dica">Toque num governo na régua para ver quem assinou, onde e para quem.</p>
+  </section>
+
+  <main id="corpo">
+    <section id="governos" aria-labelledby="gov-h">
+      <h2 id="gov-h">Por governo</h2>
+      <p class="fine" id="gov-sub"></p>
+      <ol id="gov-list"></ol>
+    </section>
+
+    <section id="assinou" aria-labelledby="ass-h">
+      <h2 id="ass-h">Quem assina</h2>
+      <div id="ass-body"></div>
+      <h3>Concessões de lavra de ouro, por ministro</h3>
+      <p class="fine">Ministro de Minas e Energia no cargo na data em que a portaria saiu no Diário Oficial. Desde 2003.</p>
+      <ol id="min-list"></ol>
+    </section>
+
+    <section id="onde" aria-labelledby="onde-h">
+      <h2 id="onde-h">Onde</h2>
+      <p class="fine" id="onde-sub"></p>
+      <ol id="uf-list"></ol>
+      <h3>Municípios que mais receberam</h3>
+      <ol id="mun-list"></ol>
+    </section>
+
+    <section id="quem" aria-labelledby="quem-h">
+      <h2 id="quem-h">Para quem</h2>
+      <p class="fine" id="quem-sub"></p>
+      <ol id="tit-list"></ol>
+    </section>
+  </main>
+
+  <footer id="metodo">
+    <details>
+      <summary>Como contamos</summary>
+      <div class="txt">
+        <p>Cada título conta uma vez, na data em que foi publicado pela primeira vez. Renovações de garimpo ficam fora, a não ser na contagem de títulos de cada governo, onde aparecem à parte.</p>
+        <p><b>Garimpo</b> é a Permissão de Lavra Garimpeira (PLG). <b>Concessão</b> é a portaria de lavra, para mina com pesquisa aprovada. <b>Todos os títulos</b> soma concessões, PLGs, licenciamentos (areia, cascalho, argila e brita, com licença da prefeitura) e registros de extração (obras públicas).</p>
+        <p>A área é a área atual de cada processo na ANM. Um processo entra na Amazônia Legal se algum município dele fica nos nove estados (o Maranhão entra inteiro). O ano de 2000 a 2002 quase não tem garimpo no cadastro, o que parece falha dos dados antigos.</p>
+        <p>O titular é quem constava na ANM no dia da publicação. Pessoas físicas aparecem com o nome que a ANM publica; o CPF não é mostrado.</p>
+        <p>Fonte: ANM, microdados do Cadastro Mineiro (SCM), <span id="atual"></span>. Quem assina cada tipo de título: Código de Mineração, Lei 7.805/1989 e Decreto 9.406/2018, com a mudança do Decreto 10.965/2022.</p>
+      </div>
+    </details>
+  </footer>
+
+  <script src="lavras.js"></script>
+</body>
+</html>
