@@ -1,86 +1,65 @@
 # AMAZON SENTRY
 
-Mapa interativo do Brasil com três ameaças ambientais: **queimadas**, **desmatamento** e **garimpo**.
-Dá para ver **ao vivo** (últimas 24 h), **semana**, **mês**, **ano** e a **série histórica** ano a ano,
-com botão de reprodução, no estilo do Google Earth Timelapse.
+Garimpo e pistas de pouso sem registro na Amazônia, vistos no infravermelho do satélite:
+<https://atiliorobertodev.github.io/AMAZONSENTRY/>
 
-Tudo roda em GitHub Actions e GitHub Pages. Os dados são baixados de fontes internacionais e
-**copiados para o próprio repositório** (branch `data`), então o mapa nunca depende de uma fonte
-externa estar no ar na hora da visita. Não usamos serviços do governo brasileiro.
+- **Começo**: a história contada pela rolagem, do alto da Amazônia até o chão de uma pista.
+- **Mapa**: garimpo ano a ano desde 2018, com ou sem autorização da ANM; pistas sem registro e a situação de
+  cada uma; fiscalização do Ibama; todas as fotos nítidas antigas de cada lugar e a evolução delas.
+- **Radar IA**: onde o garimpo deve surgir no ano que vem.
+- **Quem liberou a lavra**: títulos de mineração por governo, ministro, lugar e titular, desde 1995.
+
+O satélite mostra terra revirada e pista aberta, não a licença. "Sem registro" quer dizer que não achamos registro.
+
+Tudo roda em GitHub Actions e GitHub Pages. Os dados são baixados das fontes e copiados para a branch `data`,
+então o site não depende de uma fonte externa estar no ar na hora da visita (só as imagens de perto vêm da Esri e da EOX).
 
 ## Fontes
 
-| Camada | Fonte | Período | Atualização |
-|---|---|---|---|
-| Queimadas | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) (VIIRS NOAA-20/21, S-NPP, MODIS) | 2000 → hoje | a cada 3 h |
-| Desmatamento (alertas) | [GLAD-L, Univ. de Maryland](https://glad.umd.edu/) (Landsat 30 m) | 2021 → hoje | diária |
-| Desmatamento (anual) | [Hansen/UMD Global Forest Change](https://glad.earthengine.app/view/global-forest-change) (cobertura ≥ 30%) | 2001 → último ano publicado | anual |
-| Garimpo | [Amazon Mining Watch](https://amazonminingwatch.org) (Earth Genome, Pulitzer Center, Amazon Conservation), CC BY 4.0 | 2018 → hoje (Amazônia) | semanal |
-| Pistas de pouso sem registro | Candidatas do [OpenStreetMap](https://www.openstreetmap.org) (ODbL), [OurAirports](https://ourairports.com/data/) e MapBiomas; conferidas nas imagens [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) (Copernicus, AWS) | 2017 → hoje (antes, pela perda Hansen) | diária, em lotes |
-| Imagem de fundo | Esri World Imagery; Sentinel-2 cloudless © EOX (mosaicos anuais) | 2016 → 2024 | — |
-
-Os dados de desmatamento vêm direto do bucket público da UMD no Google Cloud Storage
-(`earthenginepartners-hansen`), sem chave. Os focos vêm dos arquivos públicos de 7 dias da FIRMS.
-
-**Limitação importante:** satélite mostra perda de floresta e áreas de garimpo, não a legalidade.
-Para chamar de "ilegal" é preciso cruzar com autorizações, terras indígenas e unidades de conservação
-(próxima etapa).
+| O quê | Fonte | Atualização |
+|---|---|---|
+| Garimpo | [Amazon Mining Watch](https://amazonminingwatch.org), CC BY 4.0, conferido com Hansen, GLAD e JRC | semanal |
+| Autorização e áreas protegidas | ANM (SIGMINE), WDPA/Protected Planet, FUNAI | semanal |
+| Pistas de pouso | [OpenStreetMap](https://www.openstreetmap.org) (ODbL), [OurAirports](https://ourairports.com/data/), MapBiomas, ANAC; medidas no [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) | diária, em lotes |
+| Fiscalização | Ibama (dados abertos) e Portal da Transparência | diária |
+| Perda de floresta (só para o radar e a conferência) | [GLAD-L](https://glad.umd.edu/) e [Hansen/UMD](https://glad.earthengine.app/view/global-forest-change) | diária e anual |
+| Quem liberou a lavra | ANM, microdados do Cadastro Mineiro | manual |
+| Imagem infravermelha | Copernicus Sentinel-2, mosaico próprio | manual, uma vez por ano |
+| Foto de perto | Esri World Imagery e Wayback; Sentinel-2 cloudless © EOX | na hora |
 
 ## Como funciona
 
 ```
-pipeline/            scripts Python que baixam e agregam os dados
-  fires.py           NASA FIRMS -> fires/live.json, fires/recent.json, fires/<ano>.json
-  deforestation.py   GLAD-L + Hansen -> deforestation/alerts/*.json, deforestation/loss/*.json
-  mining.py          Amazon Mining Watch -> mining/detections.json
-  airstrips.py       pistas sem registro: candidatas + checagem no Sentinel-2 -> airstrips/airstrips.json
-  sentinel2.py       leitura de janelas Sentinel-2 L2A (COGs públicos) e o detector de pistas
-site/                mapa estático (MapLibre GL, sem build)
-.github/workflows/   automação
-scripts/data-branch.sh   guarda os dados na branch `data` (um único commit, sem crescer o repo)
+pipeline/              scripts Python que baixam e agregam os dados
+  mining.py            garimpo                      legal.py           autorização e áreas protegidas
+  airstrips.py         pistas de pouso              airstrip_net.py    a rede que separa pista de estrada
+  enforcement.py       fiscalização do Ibama        radar.py           previsão do garimpo
+  deforestation.py     perda de floresta            sentinel2.py       leitura das imagens
+  infravermelho.py     mosaico da Amazônia e os quadros anuais da abertura
+site/                  o site (MapLibre GL, módulos do navegador, sem build)
+  js/dados.js          leitura e regras dos dados   js/mapa.js         fundos, camadas e cores
+  js/abertura.js       a história                   js/painel.js       camadas, linha do tempo, radar e endereço
+  js/ficha.js          detalhes de cada lugar       js/fotos.js        fotos antigas e evolução
+  js/busca.js          busca e nomes no mapa        js/lavras.js       página das lavras
+scripts/data-branch.sh guarda os dados na branch `data` (um único commit)
 ```
 
-Workflows:
+Refazer o mosaico infravermelho (`pip install -r pipeline/requirements.txt pillow`, leva perto de 1 hora):
 
-- `data-fires.yml`: a cada 3 horas. Na primeira execução também preenche o histórico desde 2000.
-- `data-deforestation.yml`: diário. Na primeira execução processa os alertas desde 2021 e a perda anual
-  Hansen (leva perto de 1 hora). Depois só reprocessa a perda anual quando sai versão nova.
-- `data-mining.yml`: semanal.
-- `data-airstrips.yml`: diário. Junta as candidatas e confere no Sentinel-2 um lote por rodada (até ~4 h);
-  as já conferidas ficam em cache e são revistas a cada 45 dias.
-- `deploy.yml`: monta o site com os dados e publica no GitHub Pages. Roda após cada atualização.
-- `ci.yml`: teste rápido do pipeline em cada pull request.
-
-Os dados agregados usam uma grade regular (0,02° a 0,25°, conforme o período) para o navegador
-carregar rápido. O formato está descrito em `pipeline/common.py`.
-
-## Configuração (uma vez)
-
-1. **Settings → Pages → Build and deployment → Source: GitHub Actions.**
-   (Em repositório privado, o GitHub Pages exige plano pago; em repositório público é grátis.)
-2. Opcional: **Settings → Secrets and variables → Actions → `FIRMS_MAP_KEY`** com uma chave gratuita
-   da FIRMS (<https://firms.modaps.eosdis.nasa.gov/api/map_key/>). Sem ela o mapa funciona, mas o
-   começo do ano corrente só é preenchido se o arquivo anual por país da FIRMS estiver disponível.
-3. Rode os workflows de dados uma vez em **Actions → (workflow) → Run workflow**, ou espere o agendamento.
+```bash
+cd pipeline && for p in cenas mosaico completa tiles quadros exporta; do IR_ANO=2026 python infravermelho.py $p; done
+```
 
 ## Rodar localmente
 
 ```bash
-pip install -r pipeline/requirements.txt
-cd pipeline
-SENTRY_DATA_DIR=../site/data python fires.py live
-SENTRY_DATA_DIR=../site/data python deforestation.py alerts
-SENTRY_DATA_DIR=../site/data python mining.py
-cd ../site && python -m http.server 8000   # abra http://localhost:8000
+git clone --branch data --depth 1 https://github.com/AtilioRobertoDEV/AMAZONSENTRY /tmp/dados
+cp -r /tmp/dados/* site/data/          # não versionar
+cd site && python -m http.server 8000  # http://localhost:8000
 ```
 
-Links diretos: `?modo=history&ano=2019`, `?modo=week`, `?modo=year`.
-
-## Próximas etapas
-
-- Imagens Landsat desde 1985 (timelapse completo) via Google Earth Engine, quando houver uma conta de serviço.
-- Cruzar com terras indígenas e unidades de conservação para destacar o que é provavelmente ilegal.
-- Alertas integrados (GLAD-S2 e RADD) para detecção mais rápida em áreas nubladas.
+Links diretos: `?modo=history&ano=2020`, `?modo=all`, `?modo=radar`, `?ver=garimpo,pistas,fiscalizacao`,
+`?autorizacao=sem`, `?fundo=natural`, `?em=-7.02,-56.85,12` (latitude, longitude, zoom), `?evolucao=-56.85,-7.02`.
 
 ## Pistas de pouso sem registro
 
@@ -97,7 +76,7 @@ na lista da ANAC, mas são de uso público. Uma pista "de vila" a até 20 km de 
 sede de município perto (lista pública de sedes, kelvins/municipios-brasileiros); senão é vila garimpeira e conta
 como sem registro. Os aeródromos registrados na ANAC também podem ser ligados no mapa,
 com o traçado do OSM quando existe. Quando a pista está desenhada no OSM (ou tem cabeceiras no OurAirports),
-o eixo é esse traçado, com um ajuste fino na imagem; água (MNDWI) não conta como pista. O popup diz se a
+o eixo é esse traçado, com um ajuste fino na imagem; água (MNDWI) não conta como pista. A ficha diz se a
 pista está dentro de terra indígena (polígonos da FUNAI ou do OpenStreetMap, guardados em cache).
 Prioridade: as pistas a até 20 km de garimpo ou dentro de terra indígena vêm primeiro, depois as da floresta
 amazônica. As do Cerrado, do Pantanal e da transição do Mato Grosso ([ecorregiões RESOLVE 2017](https://ecoregions.appspot.com/),
@@ -122,12 +101,12 @@ pistas do mapa que a rede tira: 43 eram estrada, rio, pivô de irrigação, repr
 dizer e 7 eram pista (5 delas perto de garimpo, em floresta, onde a rede ainda erra mais). Essas 7 ficam no
 mapa (marcadas a olho em `airstrip_reports.json`), e 4 estradas que voltariam ficam na lista `nao` do mesmo arquivo.
 
-Pistas apontadas por quem usa o site (coordenadas copiadas do popup) entram em `pipeline/airstrip_reports.json`
+Pistas apontadas por quem usa o site (coordenadas copiadas da ficha) entram em `pipeline/airstrip_reports.json`
 e passam pela mesma conferência no Sentinel-2. O detector também varre a imagem em volta dos garimpos atrás de
 pistas que ninguém mapeou (`SHOW_DETECTOR` em `airstrips.py`). Em 1/12/2026 conferimos na foto de alta
 resolução o que a rede aprova, e das 159 pistas confirmadas 146 já estavam no mapa, no OSM ou na ANAC. Entre
 as faixas que ainda não estão, mesmo no corte mais alto (97%) só 1 em 6 a 8 é pista; o resto é estrada de
 terra reta em pasto. As 11 pistas novas confirmadas na foto entraram em `airstrip_reports.json` (fonte "busca
 conferida a olho") e as faixas que a foto mostrou não serem pista ficam na lista `nao`. Desde 1/12/2026 o que
-só a busca acha, com chance de 97% ou mais, também vai para o mapa, marcado no popup como "IA do site, ainda
+só a busca acha, com chance de 97% ou mais, também vai para o mapa, marcado na ficha como "IA do site, ainda
 não conferida a olho".

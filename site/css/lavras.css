@@ -1,0 +1,55 @@
+/* Quem liberou a lavra: nove chapas de filme lado a lado na mesa de luz, uma por governo, da largura do mandato. */
+#topo { position: sticky; top: 0; background: var(--mesa); }
+.pag { padding: 0 clamp(16px, 3.6vw, 58px); }
+#abre { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px 6vw; align-items: end; padding-top: clamp(26px, 5vh, 60px); }
+#abre h1 { font-size: clamp(42px, 6.8vw, 118px); font-stretch: 122%; font-weight: 720; line-height: .92; letter-spacing: -.028em; text-wrap: balance; }
+.pronta #abre h1 { animation: alarga 1.2s var(--mola) both; }
+@keyframes alarga { from { font-stretch: 50%; } }
+#lede { font-size: clamp(18px, 1.55vw, 24px); line-height: 1.36; min-height: 5.4em; text-wrap: pretty; }
+#lede b { font-weight: 720; }
+#conta { display: flex; flex-wrap: wrap; gap: 4px 26px; margin-top: clamp(24px, 4vh, 44px); font-size: 17px; }
+#conta button { padding: 8px 0; border-bottom: 3px solid transparent; color: var(--filme-2); transition: color .2s, border-color .2s; }
+#conta button:hover { color: var(--filme); }
+#conta [aria-pressed="true"] { color: var(--filme); border-color: var(--mata); font-weight: 660; }
+
+#chapas { display: flex; gap: 5px; height: clamp(330px, 50vh, 500px); margin-top: 14px; }
+.chapa { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; background: var(--filme); color: var(--acetato); clip-path: var(--e); padding: 30px 0 0; transition: background .35s, opacity .35s; }
+.pronta .chapa { animation: acende .9s var(--d) both; }
+@keyframes acende { from { background: var(--mesa); transform: translateY(-18px); } }
+.barras { flex: 1; min-height: 0; display: flex; align-items: stretch; padding: 0 7px; gap: 4px; }
+.barras > span { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
+.barras i { width: 100%; height: calc(var(--h, 0) * (100% - 58px)); min-height: 2px; background: var(--lama); opacity: .78; transition: height .8s var(--mola), background .3s; }
+.barras em { font-style: normal; font-size: 13px; font-stretch: 66%; line-height: 1; padding: 7px 0 9px; opacity: .7; }
+.barras b { font-size: 14px; font-stretch: 74%; white-space: nowrap; padding-bottom: 6px; } .barras b:empty { display: none; }
+.barras > span:hover i { opacity: 1; }
+.rot { padding: 9px 9px 11px; font-weight: 640; font-stretch: 92%; font-size: 15.5px; background: rgba(244, 249, 248, .09); white-space: nowrap; overflow: hidden; }
+.chapa[data-gov="dilma2"] .rot { font-stretch: 58%; padding: 9px 5px 11px; }
+.chapa:hover { background: #41101d; }
+.escolhido .chapa:not([aria-pressed="true"]) { opacity: .42; } .escolhido .chapa:not([aria-pressed="true"]):hover { opacity: .75; }
+.chapa[aria-pressed="true"] { background: var(--mata); }
+.dica { margin-top: 13px; font-size: 15px; color: var(--filme-2); min-height: 1.6em; }
+
+#corpo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 44px clamp(24px, 3vw, 52px); padding-top: 54px; }
+#corpo h2 { font-size: 27px; font-stretch: 112%; font-weight: 680; line-height: 1.1; letter-spacing: -.012em; }
+#corpo h3 { font-size: 17px; margin: 28px 0 4px; line-height: 1.25; }
+.fina { font-size: 14px; line-height: 1.45; color: var(--filme-2); }
+#corpo h2 + .fina { min-height: 4.4em; margin-top: 8px; } #ass { font-size: 15.5px; line-height: 1.48; margin-top: 8px; }
+#corpo li > :is(div, button) { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; width: 100%; align-items: baseline; padding: 8px 0 10px; line-height: 1.28; font-size: 15.5px; }
+#corpo li b { font-stretch: 76%; font-weight: 620; white-space: nowrap; }
+#corpo small { display: block; font-size: 13.5px; color: var(--filme-2); margin-top: 1px; }
+#corpo li i { position: absolute; left: 0; right: 0; bottom: 2px; height: 3px; background: var(--rejeito); transform: scaleX(var(--w)); transform-origin: left; transition: transform .6s var(--mola); }
+#corpo [aria-pressed="true"] { font-weight: 700; } #corpo [aria-pressed="true"] i { background: var(--mata); }
+#corpo button:hover span { text-decoration: underline; text-underline-offset: 3px; } #corpo button:hover small { text-decoration: none; }
+#metodo { margin-top: 64px; padding-top: 34px; padding-bottom: 60px; background: var(--acetato); }
+#metodo h2 { font-size: 22px; font-stretch: 108%; }
+#metodo div { columns: 2; column-gap: 5vw; margin-top: 12px; font-size: 15.5px; line-height: 1.55; }
+#metodo p { margin-bottom: 12px; break-inside: avoid; }
+.curto { display: none; }
+@media (max-width: 1080px) { #corpo { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 859px) {
+  .longo, #topo nav .so-largo { display: none; } .curto { display: inline; }
+  #abre { grid-template-columns: 1fr; } #lede { min-height: 0; }
+  #conta { gap: 0 20px; font-size: 16px; }
+  .rolagem { margin: 0 -16px; } #chapas { overflow-x: auto; padding: 0 16px; height: 330px; } #chapas .chapa { flex-basis: 74px; min-width: 74px; } .rot { font-size: 14px; font-stretch: 74%; }
+  #corpo { grid-template-columns: 1fr; padding-top: 38px; } #corpo h2 + .fina { min-height: 0; margin-bottom: 8px; } #metodo div { columns: 1; }
+}

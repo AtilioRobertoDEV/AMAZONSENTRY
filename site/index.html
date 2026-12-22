@@ -3,212 +3,127 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Amazon Sentry: garimpo novo e pistas de pouso sem registro na Amazônia</title>
-  <meta name="description" content="Mapa do garimpo novo e das pistas de pouso sem registro na Amazônia, visto por satélite, com autorização da ANM, série ano a ano e um radar de IA que aponta onde o garimpo deve surgir em seguida.">
-  <meta name="theme-color" content="#1b140f">
-  <link rel="preload" href="vendor/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <title>Amazon Sentry: garimpo e pistas de pouso sem registro na Amazônia</title>
+  <meta name="description" content="A Amazônia vista no infravermelho: garimpo ano a ano desde 2018, pistas de pouso sem registro, autorização da ANM e um radar de IA que aponta onde o garimpo deve surgir em seguida.">
+  <meta name="theme-color" content="#e3edeb">
+  <meta property="og:title" content="Tudo que é vermelho está vivo">
+  <meta property="og:description" content="Garimpo e pistas de pouso sem registro na Amazônia, vistos no infravermelho do satélite.">
+  <meta property="og:image" content="https://atiliorobertodev.github.io/AMAZONSENTRY/img/capa.jpg">
+  <link rel="icon" href="img/icone.svg" type="image/svg+xml">
+  <link rel="preload" href="vendor/fonts/anybody-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="vendor/maplibre-gl.css">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/abertura.css">
+  <link rel="stylesheet" href="css/mapa.css">
 </head>
-<body data-mode="recent">
-  <div id="map" aria-label="Mapa do Brasil"></div>
+<body data-vista="abertura" data-tom="mesa" data-trecho="s-abre">
+  <div id="mapa" aria-label="Mapa da Amazônia"></div>
+  <div id="sombra" aria-hidden="true"></div>
+  <canvas id="desenho" aria-hidden="true"></canvas>
 
-  <aside id="rail" aria-label="Controles do mapa">
-    <button id="sheet-handle" aria-expanded="true" aria-controls="rail-body">
-      <span class="grip" aria-hidden="true"></span><span class="sr">Mostrar ou esconder o painel</span>
-    </button>
-
-    <header id="brand">
-      <h1>Amazon <br>Sentry</h1>
-      <p>Garimpo novo e pistas de pouso sem registro na Amazônia, vistos por satélite.</p>
-      <a id="to-lavras" href="lavras.html">Quem liberou a lavra, ano a ano</a>
-    </header>
-
-    <div id="rail-body">
-      <section class="block" id="period-block" aria-labelledby="period-h">
-        <h2 id="period-h">Período</h2>
-        <div class="seg" id="modes" role="group" aria-labelledby="period-h">
-          <button data-mode="recent" aria-pressed="true" title="Detecções do trimestre mais recente">Mais recente</button>
-          <button data-mode="history" aria-pressed="false" title="Um ano de cada vez, com a régua embaixo do mapa">Ano a ano</button>
-          <button data-mode="all" aria-pressed="false" title="Tudo o que foi detectado desde 2018">Tudo</button>
-        </div>
-        <p class="fine" id="period-note">O garimpo é mapeado por trimestre desde 2025 e por ano antes disso. As pistas são conferidas uma vez por ano.</p>
-        <p id="lede" aria-live="polite">Carregando dados…</p>
-      </section>
-
-      <!-- observação: o que os satélites viram -->
-      <section class="block" id="observed" aria-labelledby="layers-h">
-        <h2 id="layers-h">Camadas</h2>
-        <div class="lrow" data-row="mining">
-          <button class="layer" data-layer="mining" aria-pressed="true">
-            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.6 9.4L4.2 19.8"/><path d="M8.6 4.3c4.3-1.4 8.6-.5 11.1 2.4 1.7 2 2.3 4.6 1.8 7.4"/><path d="M12.8 6.8l4.4 4.4"/></svg></span>
-            <span class="name">Garimpo novo</span>
-            <span class="tog" aria-hidden="true"></span>
-            <span class="num" data-total>–</span>
-            <span class="note" data-note></span>
-          </button>
-          <div class="ramp" aria-hidden="true"><i></i><span>pouco</span><span>muito</span></div>
-        <div class="subp" id="legal-opt" hidden>
-          <span class="sub" id="legal-label">Autorização de lavra na ANM</span>
-          <div class="seg" id="legal" role="group" aria-labelledby="legal-label">
-            <button data-legal="all" aria-pressed="true">Todos</button>
-            <button data-legal="sem" aria-pressed="false" title="Sem autorização de lavra">Sem autorização</button>
-            <button data-legal="com" aria-pressed="false">Com autorização</button>
-          </div>
-          <p class="fine" id="legal-note"></p>
-          <ul id="legal-key" hidden>
-            <li><i class="k-sem" aria-hidden="true"></i>Garimpo sem lavra autorizada</li>
-            <li><i class="k-com" aria-hidden="true"></i>Garimpo com lavra autorizada</li>
-            <li><i class="k-lavra" aria-hidden="true"></i>Área com lavra autorizada</li>
-            <li><i class="k-pedido" aria-hidden="true"></i>Área só com pedido ou pesquisa</li>
-            <li><i class="k-proibido" aria-hidden="true"></i>Terra indígena ou UC de proteção integral, onde garimpo é proibido</li>
-          </ul>
-          <p class="fine" id="legal-zoom">Aproxime o mapa para ver as áreas da ANM e o quadro de cada garimpo.</p>
-        </div>
-        </div>
-        <div class="lrow" data-row="airstrips">
-          <button class="layer" data-layer="airstrips" aria-pressed="true">
-            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6c.8 0 1.4.7 1.4 1.5v5.2l7.1 4.3v1.9l-7.1-2.3v4.4l2.3 1.8v1.5L12 20l-3.7.9v-1.5l2.3-1.8v-4.4l-7.1 2.3v-1.9l7.1-4.3V4.1c0-.8.6-1.5 1.4-1.5z"/></svg></span>
-            <span class="name">Pistas sem registro</span>
-            <span class="tog" aria-hidden="true"></span>
-            <span class="num" data-total>–</span>
-            <span class="note" data-note></span>
-          </button>
-        <div id="air-types" role="group" aria-label="Tipos de pista no mapa" hidden></div>
-        <ul id="air-key" aria-label="Situação das pistas"></ul>
-        </div>
-        <div class="lrow" data-row="enforcement">
-          <button class="layer" data-layer="enforcement" aria-pressed="false">
-            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l7.4 2.9v5.6c0 4.6-3.1 8.4-7.4 9.9-4.3-1.5-7.4-5.3-7.4-9.9V5.7z"/><path d="M8.6 12.1l2.4 2.4 4.6-4.7"/></svg></span>
-            <span class="name">Fiscalização do Ibama</span>
-            <span class="tog" aria-hidden="true"></span>
-            <span class="num" data-total>–</span>
-            <span class="note" data-note></span>
-          </button>
-        <div id="enf-panel" hidden>
-          <div id="enf-gapstat" class="enf-big" hidden><b id="enf-far"></b><p id="enf-far-txt"></p></div>
-          <p class="enf-key"><i class="ring" aria-hidden="true"></i>No mapa, os anéis marcam esse garimpo sem fiscalização por perto.</p>
-          <h3>Autos e embargos por mês</h3>
-          <p class="fine">Amazônia Legal, desde 2023. Em escuro, o período mostrado no mapa.</p>
-          <svg id="enf-monthly" width="320" height="96" role="img" aria-label="Autos de infração e embargos do Ibama por mês"></svg>
-          <h3>Por estado, no período</h3>
-          <ul id="enf-ufs"></ul>
-          <div id="enf-spend-box" hidden>
-            <h3>Dinheiro empenhado em fiscalização</h3>
-            <p class="fine">Ibama, R$ milhões por mês</p>
-            <svg id="enf-spend" width="320" height="80" role="img" aria-label="Empenho mensal do Ibama em fiscalização"></svg>
-            <p class="fine" id="enf-spend-note"></p>
-          </div>
-          <p class="fine">Fontes: Ibama (autos de infração e termos de embargo, dados abertos, atualizados todo dia) e Portal da Transparência. Não inclui operações da Polícia Federal, das Forças Armadas nem dos estados, que não publicam a localização.</p>
-        </div>
-        </div>
-      </section>
-
-      <!-- radar: outra coisa, uma previsão -->
-      <section class="block" id="radar-card" aria-labelledby="radar-h">
-        <div class="rc">
-          <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="4.6"/><path d="M12 12l6.1-6.1"/><circle cx="15.6" cy="15.2" r="1.1" fill="currentColor" stroke="none"/></svg></span>
-          <h2 id="radar-h">Radar IA</h2>
-          <p id="radar-pitch">Previsão de onde o garimpo deve surgir no próximo ano, feita por um modelo treinado com a série histórica.</p>
-          <button id="radar-go" aria-pressed="false">Abrir o radar</button>
-        </div>
-      </section>
-      <section class="block" id="radar" aria-label="Radar IA" hidden>
-        <p id="radar-intro"></p>
-        <div class="radar-layers">
-          <button class="rl" data-radar="risk_min" aria-pressed="true">
-            <span class="sw ring min" aria-hidden="true"></span><span class="name">Chance de garimpo novo</span>
-          </button>
-          <button class="rl" data-radar="fronts" aria-pressed="true">
-            <span class="sw dot front" aria-hidden="true"></span><span class="name" id="fronts-name">Aberturas recentes</span>
-          </button>
-        </div>
-        <ul id="fronts-key"></ul>
-        <h2>Onde olhar primeiro</h2>
-        <ol id="priority"></ol>
-        <details id="method">
-          <summary>Como o radar funciona</summary>
-          <div id="method-body"></div>
-        </details>
-      </section>
-
-
-      <section class="block" id="base" aria-labelledby="base-h">
-        <h2 id="base-h">Fundo do mapa</h2>
-        <div class="seg" id="basemap" role="group" aria-labelledby="base-h">
-          <button data-base="sat" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.2" y="4.2" width="17.6" height="15.6" rx="2"/><path d="M3.4 16.4l5-5 4.1 4.1 2.9-2.9 5.2 5.2"/><circle cx="15.8" cy="8.8" r="1.6"/></svg>Satélite</button>
-          <button data-base="mapa" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.2L3.4 6.4v13.4L9 17.6l6 2.2 5.6-2.2V4.2L15 6.4z"/><path d="M9 4.2v13.4M15 6.4v13.4"/></svg>Mapa</button>
-          <button data-base="relevo" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.8 19.6l6.4-11 3.9 6.4 2.6-3.7 5.5 8.3z"/><path d="M7.6 11.4l1.6 1.4 1.4-1.3"/></svg>Relevo</button>
-        </div>
-        <div id="sat-years">
-          <div class="wb-head">
-            <span class="sub" id="wb-count">Fotos nítidas (Esri)</span>
-            <button id="wb-play" disabled><span aria-hidden="true">▶</span> Ver a evolução</button>
-          </div>
-          <div id="imgs-wb" role="group" aria-labelledby="wb-count"></div>
-          <p id="base-note" class="fine"></p>
-          <details id="eox">
-            <summary id="imgs-h">Mosaico anual Sentinel-2, menos nítido</summary>
-            <div id="imgs" class="chips" role="group" aria-labelledby="imgs-h"></div>
-          </details>
-        </div>
-      </section>
-
-      <section class="block" id="trend" aria-label="Série anual">
-        <h2 id="trend-title">Ano a ano</h2>
-        <div id="charts"></div>
-      </section>
-
-      <footer>
-        <p id="updated" class="fine"></p>
-        <details>
-          <summary>Fontes e limites</summary>
-          <ul class="sources">
-            <li><b>Garimpo:</b> Amazon Mining Watch (Earth Genome, Pulitzer Center e Amazon Conservation), bacia amazônica, 2018 em diante. CC BY 4.0. Cada detecção é conferida com perda de floresta, alertas GLAD e água do JRC: sai o que cai em floresta intacta sem nenhum sinal de abertura, e o garimpo que já existia antes de ser detectado volta para o ano em que surgiu.</li>
-            <li><b>Autorização:</b> cada garimpo é cruzado com os processos minerários da ANM (SIGMINE) e com terras indígenas e unidades de conservação (WDPA/Protected Planet; FUNAI quando faltar). "Com autorização" é ter concessão de lavra, lavra garimpeira, licenciamento ou registro de extração, fora de terra indígena e de UC de proteção integral. Área em disponibilidade na ANM conta como sem título. De perto, o mapa desenha os processos da ANM que têm garimpo dentro (contorno cheio: lavra autorizada; pontilhado: só pedido ou pesquisa) e as terras indígenas e UCs de proteção integral com garimpo. Licença ambiental não é conferida. Os dados ficam guardados aqui e são atualizados toda semana.</li>
-            <li><b>Pistas sem registro:</b> candidatas do OpenStreetMap, do OurAirports e do MapBiomas, na Amazônia Legal. Saem as que têm código de aeródromo (registradas) Pistas de aldeia e de cidade ou vila, que são de uso público mesmo quando faltam na lista da ANAC, ficam em tipos à parte, assim como os aeródromos registrados (cadastro da ANAC, guardado no site). Quando a pista está desenhada no OpenStreetMap, o eixo é esse traçado; água (rio, lago) não conta como pista. Terras indígenas: FUNAI ou, se ela estiver fora do ar, OpenStreetMap. O mapa mostra primeiro as pistas na floresta amazônica e as que ficam a até 20 km de garimpo ou dentro de terra indígena; as do Cerrado, do Pantanal e da transição do Mato Grosso, quase sempre de fazenda, ficam no tipo "Fora da floresta" (limite das ecorregiões RESOLVE 2017). Um modelo próprio, treinado com pistas e estradas, rios e ruas do OpenStreetMap, mede cada pista em seis bandas do Sentinel-2 e tira do mapa as que parecem estrada ou rio. Cada uma é conferida nas imagens Sentinel-2 de 2017 em diante (Copernicus, 10 m): o eixo da pista é medido e, ano a ano, quanto dele está limpo. Ano com imagem ruim (nuvem, sombra) é ignorado. Antes de 2017, a data vem da perda de floresta Hansen no eixo. "Sem registro" quer dizer que não achamos registro, não que a pista seja ilegal.</li>
-            <li><b>Imagens:</b> Esri World Imagery e as versões antigas guardadas no Esri World Imagery Wayback (desde 2014; data, fornecedor e resolução de cada foto vêm dos metadados da Esri); Sentinel-2 cloudless © EOX.</li>
-            <li>O satélite vê a terra revirada e a pista aberta, não a licença. Saber se é ilegal exige cruzar com autorizações, terras indígenas e unidades de conservação.</li>
-            <li>Os dados ficam guardados neste site; o mapa não depende das fontes na hora da visita.</li>
-          </ul>
-        </details>
-      </footer>
+  <header id="topo">
+    <a id="marca" href="./" aria-label="Amazon Sentry, voltar ao começo">Amazon Sentry</a>
+    <nav aria-label="Seções">
+      <button data-ir="abertura">Começo</button>
+      <button data-ir="mapa">Mapa</button>
+      <button data-ir="radar">Radar IA</button>
+      <a href="lavras.html"><span class="longo">Quem liberou a lavra</span><span class="curto" aria-hidden="true">Lavras</span></a>
+    </nav>
+    <div id="busca" role="search">
+      <input id="busca-q" type="search" placeholder="Terra, pista, cidade ou coordenada" aria-label="Buscar lugar" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="busca-r">
+      <ul id="busca-r" role="listbox" hidden></ul>
     </div>
-  </aside>
+  </header>
 
-  <div id="timeline" hidden>
-    <button id="play" aria-label="Reproduzir a série ano a ano"><span aria-hidden="true">▶</span></button>
-    <input id="year" type="range" min="1985" max="2026" step="1" value="2026" aria-label="Ano">
-    <output id="year-label" for="year">2026</output>
-    <span class="ends" aria-hidden="true"><span id="year-min"></span><span id="year-max"></span></span>
+  <!-- ============ abertura ============ -->
+  <main id="abertura">
+    <section id="s-abre">
+      <div class="bloco">
+        <h1>Tudo que é vermelho está vivo.</h1>
+        <p>No infravermelho do satélite, folha viva brilha em vermelho. Terra arrancada aparece em azul-claro. É assim que o Amazon Sentry acha garimpo e pista de pouso no meio da floresta.</p>
+        <p class="acoes"><button class="chave" data-ir="mapa">Abrir o mapa</button><span>ou role para descer até o chão</span></p>
+      </div>
+    </section>
+
+    <section id="s-mundu">
+      <div class="bloco"><h2>Terra Indígena Munduruku, Pará. Em 2017, quase só mata e igarapé.</h2>
+        <p>O quadro tem 27 km de largura. Os riscos escuros são os vales dos igarapés, cobertos de árvore.</p></div>
+      <div class="bloco"><h2>Em três anos o garimpo subiu os igarapés, um por um.</h2>
+        <p>Azul-claro é cascalho e lama revirados, onde havia margem. Azul-escuro é cava cheia de água.</p></div>
+      <div class="bloco"><h2>Depois quase parou. A cicatriz ficou.</h2>
+        <p>Em toda a terra, o garimpo novo caiu de <b data-n="mu-20">23.889</b> hectares em 2020 para <b data-n="mu-24">442</b> em 2024. O vermelho começa a voltar por cima das cavas.</p></div>
+    </section>
+
+    <section id="s-bacia">
+      <div class="bloco"><h2>Agora a Amazônia inteira.</h2>
+        <p>Cada ponto é um lugar onde o satélite viu garimpo aberto. O mapeamento começa em 2018, com o que já existia, e segue ano a ano.</p></div>
+      <div class="bloco"><h2><span data-n="sem">85%</span> da área não tem lavra autorizada.</h2>
+        <p>Cruzamos cada ponto com os processos da ANM. E <b data-n="proib">376.131</b> hectares ficam dentro de terra indígena ou de unidade de proteção integral, onde garimpo é proibido.</p></div>
+    </section>
+
+    <section id="s-sarare">
+      <div class="bloco"><h2>Enquanto uma terra esfriava, outra abria.</h2>
+        <p>Terra Indígena Sararé, em Mato Grosso, perto da Bolívia. Em 2020 surgiram ali <b data-n="sa-20">24</b> hectares de garimpo.</p></div>
+      <div class="bloco"><h2>Em 2024 foram <span data-n="sa-24">5.664</span>.</h2>
+        <p>Os retângulos à esquerda são lavoura e pasto, fora da terra. O azul-claro que avança por dentro da mata é garimpo.</p></div>
+    </section>
+
+    <section id="s-pista">
+      <div class="bloco"><h2>Longe de estrada, o garimpo chega de avião.</h2>
+        <p>Terra Yanomami, Roraima. Em 2017 o mato cobria o traço de uma pista antiga. Em 2020 ela já aparecia aberta de novo, a 200 metros do garimpo.</p></div>
+      <div class="bloco"><h2>Medimos cada pista, todo ano.</h2>
+        <p>O satélite passa a cada cinco dias. Pegamos as imagens sem nuvem e medimos quanto do traço está limpo. Vermelho em cima da pista quer dizer que a mata voltou.</p></div>
+    </section>
+
+    <section id="s-fila">
+      <div class="bloco"><h2><span data-n="p-tot">609</span> pistas sem registro.</h2>
+        <p>Da maior para a menor, no comprimento que têm. Não achamos nenhuma no cadastro da ANAC. Outras <b data-n="p-fora">239</b>, quase sempre de fazenda no Cerrado e no Pantanal, ficaram fora desta conta.</p>
+        <ul class="situacoes">
+          <li data-st="1"><b data-n="p-uso">0</b> em uso, <span data-n="p-reab">0</span> delas reabertas</li>
+          <li data-st="2"><b data-n="p-perde">0</b> perdendo uso, com mato entrando</li>
+          <li data-st="3"><b data-n="p-ab">0</b> abandonadas, tomadas pela mata</li>
+        </ul>
+        <p><b data-n="p-perto">0</b> ficam a menos de 20 km de um garimpo.</p></div>
+    </section>
+
+    <section id="s-radar">
+      <div class="bloco"><h2>Onde vai abrir em <span data-r="ano">2027</span>?</h2>
+        <p>O Radar IA aprendeu com cada garimpo que surgiu desde 2019 e com a floresta em volta. Para cada quadro de 11 km ele dá uma chance. Coluna mais alta, chance maior.</p>
+        <p id="radar-teste"></p>
+        <p class="acoes"><button class="chave" data-ir="radar">Abrir o radar</button></p></div>
+    </section>
+
+    <section id="s-fim">
+      <div class="bloco"><h2>Agora olhe você.</h2>
+        <ul class="portas">
+          <li><button data-ir="mapa"><b>Mapa</b><span>Garimpo e pistas ano a ano, com as fotos antigas de cada lugar</span></button></li>
+          <li><button data-ir="radar"><b>Radar IA</b><span>Os lugares para vigiar primeiro em <i data-r="ano">2027</i></span></button></li>
+          <li><a href="lavras.html"><b>Quem liberou a lavra</b><span>Títulos de mineração por governo e ministro, desde 1995</span></a></li>
+        </ul>
+        <p class="miudo">Imagens: Copernicus Sentinel-2, mosaico e quadros feitos pelo Amazon Sentry. Garimpo: Amazon Mining Watch. <button class="fio" data-fontes>Fontes e limites</button></p>
+      </div>
+    </section>
+  </main>
+
+  <div id="visor" data-modo="" aria-hidden="true">
+    <div id="visor-ano">2017</div>
+    <div id="visor-tira"></div>
+    <p><b id="visor-n"></b> <span id="visor-txt"></span></p>
   </div>
 
-  <section id="tl" hidden aria-label="Evolução por satélite">
-    <button id="tl-play" aria-label="Pausar"><span aria-hidden="true">❚❚</span></button>
-    <div class="tl-main">
-      <output id="tl-year">2016</output>
-      <p id="tl-note"></p>
-      <div id="tl-ticks" role="group" aria-label="Escolher a foto"></div>
-      <div id="tl-load" hidden><span id="tl-load-txt">Carregando as fotos</span><i><b id="tl-load-bar"></b></i></div>
-    </div>
-    <button id="tl-close" aria-label="Fechar a evolução">Fechar</button>
-  </section>
-
-  <div id="img-badge" hidden>
-    <button id="img-prev" aria-label="Foto anterior">‹</button>
-    <span class="what"><small>Imagem de satélite</small><b id="img-year">Hoje</b><small id="img-src">Esri</small></span>
-    <button id="img-next" aria-label="Foto seguinte">›</button>
-    <button id="img-play" aria-label="Ver a evolução: todas as fotos em sequência" disabled><span aria-hidden="true">▶</span></button>
-  </div>
-
-  <div id="loading" role="status" hidden>Carregando</div>
+  <!-- ============ mapa ============ -->
+  <aside id="painel" aria-label="Camadas do mapa"></aside>
+  <section id="regua" aria-label="Linha do tempo"></section>
+  <section id="foto" aria-label="Fotos de satélite deste lugar"></section>
+  <aside id="ficha" aria-label="Detalhes do lugar" aria-live="polite" hidden></aside>
+  <section id="evolucao" aria-label="Evolução por satélite" hidden></section>
+  <dialog id="fontes" aria-labelledby="fontes-h"></dialog>
+  <div id="aviso" role="status" hidden></div>
+  <noscript>O mapa precisa de JavaScript. Os dados estão em github.com/AtilioRobertoDEV/AMAZONSENTRY.</noscript>
 
   <script src="vendor/maplibre-gl.js"></script>
   <script src="vendor/d3-array.min.js"></script>
   <script src="vendor/d3-contour.min.js"></script>
-  <script src="enforcement.js"></script>
-  <script src="wayback.js"></script>
   <script src="app.js"></script>
-  <script src="visual.js"></script>
 </body>
 </html>
