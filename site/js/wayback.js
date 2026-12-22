@@ -4,7 +4,7 @@
  * versão diz de qual versão vem o quadrado daquele lugar, e o tamanho dele em bytes. Andando da mais nova para trás, pulando
  * direto para a versão de onde o quadrado vem, sai a lista das versões em que a foto mudou. Versões seguidas com o mesmo
  * tamanho são a mesma foto republicada e viram um grupo só. O serviço de metadados diz a data da foto, quem fez e a
- * resolução. Ele às vezes leva meio minuto para responder: por isso ninguém espera por ele mais que alguns segundos. */
+ * resolução. Ele às vezes leva meio minuto para responder: a lista sai com o que já chegou e cresce depois. */
 const CONFIG = 'https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json';
 const TILEMAP = 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tilemap';
 const ATUAL = 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer';
@@ -91,10 +91,39 @@ export async function fotoAtual(map) {
   } catch { return null; }
 }
 
-/** Fotos diferentes no ponto, da mais velha para a mais nova. Se alguma data chegar atrasada, a lista melhora e aoMudar()
- * é chamada. Foto que a Esri não sabe datar entra com a data em que foi publicada (aprox). */
+/** Assinatura do quadrado do lugar: o relevo fino da imagem em 64 x 64, sem brilho nem cor;
+ * mais a parte coberta de nuvem e se a foto é em preto e branco. */
+async function olha(r, tile) {
+  try {
+    const q = await fetch(r.url.replace('{z}', tile.z).replace('{y}', tile.y).replace('{x}', tile.x));
+    if (!q.ok) return null;
+    const n = 64, g = new OffscreenCanvas(n, n).getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(await createImageBitmap(await q.blob()), 0, 0, n, n);
+    const d = g.getImageData(0, 0, n, n).data, v = new Float32Array(n * n), bloco = new Float32Array(64);
+    let nuvem = 0, cor = 0;
+    for (let i = 0; i < v.length; i++) {
+      const [a, b, c] = [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]];
+      v[i] = 0.3 * a + 0.59 * b + 0.11 * c;
+      if (Math.min(a, b, c) > 170 && Math.max(a, b, c) - Math.min(a, b, c) < 40) nuvem += 1;
+      cor += Math.max(a, b, c) - Math.min(a, b, c);
+      bloco[((i / n) >> 3) * 8 + ((i % n) >> 3)] += v[i] / 64;
+    }
+    let s2 = 0;
+    for (let i = 0; i < v.length; i++) { v[i] -= bloco[((i / n) >> 3) * 8 + ((i % n) >> 3)]; s2 += v[i] * v[i]; }
+    const k = 1 / Math.sqrt(s2 || 1);
+    return { v: v.map((x) => x * k), nuvem: nuvem / v.length, cinza: cor / v.length < 5 };
+  } catch { return null; }
+}
+const IGUAL = 0.95;      // a mesma foto com outra compressão dá 0,97; fotos do mesmo ano, até 0,94
+const igual = (a, b) => { if (!a || !b) return false; let s = 0; for (let i = 0; i < a.v.length; i++) s += a.v[i] * b.v[i]; return s > IGUAL; };
+
+/** Fotos diferentes no ponto, da mais velha para a mais nova. Data que chega atrasada entra na lista depois, e aoMudar() é
+ * chamada; L.todas é a promessa de que não falta mais nenhuma. Foto que a Esri não sabe datar entra com a data em que foi
+ * publicada (aprox), a não ser que seja repetição de outra. */
 export function capturas(lng, lat, z, aoMudar) {
-  const tile = tileDe(lng, lat, z), chave = `${z}/${tile.y}/${tile.x}`;
+  // perto: o quadrado que o mapa desenha neste zoom; um nível acima, a Esri às vezes ainda mostra outra foto
+  const tile = tileDe(lng, lat, z), perto = tileDe(lng, lat, Math.min(16, z + 1)), chave = `${z}/${tile.y}/${tile.x}`;
   if (!cache.has(chave)) {
     const job = (async () => {
       const V = await config();
@@ -121,20 +150,31 @@ export function capturas(lng, lat, z, aoMudar) {
         ultimo = b;
         i = j + 1;
       }
-      const metas = grupos.map(() => undefined), out = [];
+      const metas = grupos.map(() => undefined), vis = grupos.map(() => null), out = [];
       const monta = () => {
         const vistas = new Set(), L = [];
-        grupos.forEach((G, k) => {
-          const m = metas[k], c = m || { date: new Date(G[G.length - 1].rdate), who: '', res: null, aprox: true }, d = c.date.toISOString().slice(0, 10);
+        const poe = (k, c) => {
+          const d = c.date.toISOString().slice(0, 10);
           if (vistas.has(d)) return;            // mesma foto com outra compressão: fica a versão mais nova
           vistas.add(d);
-          L.push({ ...G[0], ...c });
+          L.push({ ...grupos[k][0], ...c, nuvem: vis[k]?.nuvem || 0, cinza: !!vis[k]?.cinza, k });
+        };
+        metas.forEach((m, k) => { if (m) poe(k, m); });
+        metas.forEach((m, k) => {
+          if (m !== null || L.some((c) => igual(vis[k], vis[c.k]))) return;
+          poe(k, { date: new Date(grupos[k][grupos[k].length - 1].rdate), who: '', res: null, aprox: true });
         });
         out.splice(0, out.length, ...L.sort((a, b) => a.date - b.date));
       };
       let entregue = false;
-      const todas = Promise.all(grupos.map(async (G, k) => { metas[k] = await metaDoGrupo(G, lng, lat, tile); if (entregue && metas[k]) { monta(); aoMudar?.(); } }));
-      await Promise.race([todas, pausa(3500)]);
+      out.todas = Promise.all(grupos.map(async (G, k) => {
+        const [m, v] = await Promise.all([metaDoGrupo(G, lng, lat, tile), olha(G[0], perto)]);
+        metas[k] = m; vis[k] = v;
+        if (entregue) { monta(); aoMudar?.(); }
+      }));
+      out.pendente = true;
+      out.todas.then(() => { out.pendente = false; if (entregue) aoMudar?.(); });
+      await Promise.race([out.todas, pausa(3500)]);
       monta(); entregue = true;
       return out;
     })();

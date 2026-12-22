@@ -129,7 +129,7 @@ function desenha() {
   if (el.hidden) return;
   if (claro()) { el.innerHTML = '<div class="placa"><button class="todas" data-satelite>Ver no satélite, com timelapse e fotos antigas</button></div>'; return; }
   const a = atual(), O = ordem(), i = O.indexOf(a.k), L = antigas();
-  const txt = longe() ? 'Todos os anos' : F.busca ? 'Procurando fotos antigas…' : F.falha ? 'As fotos nítidas não carregaram' : L.length ? `Todas as ${L.length + 1} fotos` : 'Todos os anos';
+  const txt = longe() ? 'Todos os anos' : F.busca ? 'Procurando fotos antigas…' : F.falha ? 'As fotos nítidas não carregaram' : L.length ? `Todas as ${L.length + 1} fotos` : F.L.pendente ? 'Procurando fotos antigas…' : 'Todos os anos';
   const rol = $('.contato', el)?.scrollLeft, passo = (d, nome, fim) => `<button data-passo="${d}" aria-label="${nome}" title="${nome}"${fim ? ' disabled' : ''}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${SETA[d]}"/></svg></button>`;
   el.innerHTML = `<div class="placa"><button class="roda" data-evolui aria-label="Timelapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>Timelapse</button>${passo(-1, 'Imagem anterior', i <= 0)}
     <p title="${esc(a.dica ? `Foto de ${a.dica}` : '')}"><b>${esc(a.titulo)}</b><span>${esc(a.sub)}</span></p>${passo(1, 'Imagem seguinte', i < 0 || i >= O.length - 1)}
@@ -143,7 +143,8 @@ const quadro = (c, k, antes) => `<button data-foto="${nome(c)}" aria-pressed="${
 
 // ------------------------------------------------------------------ mosaico anual ruim? pula o ano
 /* O mosaico "sem nuvens" ainda tem nuvem, falha ou borrão em alguns lugares. Mede os quatro quadrados em volta do ponto:
- * muito branco sem cor é nuvem, muito preto é falha, quase sem variação é borrão. */
+ * muito branco sem cor é nuvem, muito preto é falha, quase sem variação é borrão (de 2019 em diante o
+ * mosaico é limpo, e pouca variação é só floresta fechada). */
 async function ruim(ano, x, y) {
   const n = 2 ** 12, r = (y * Math.PI) / 180, fx = ((x + 180) / 360) * n, fy = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
   const x0 = Math.floor(fx - 0.5), y0 = Math.floor(fy - 0.5);
@@ -163,7 +164,7 @@ async function ruim(ano, x, y) {
       }
     }));
     const media = s / t, dp = Math.sqrt(Math.max(0, s2 / t - media * media));
-    return nuvem / t > 0.3 || vaz / t > 0.2 || dp < 4 || (media > 165 && dp < 22);
+    return nuvem / t > 0.3 || vaz / t > 0.2 || dp < (ano < 2019 ? 4 : 0.8) || (media > 165 && dp < 22);
   } catch { return false; }   // sem conseguir conferir, mantém o ano
 }
 
@@ -191,25 +192,44 @@ export async function evolucao(x, y, tipo) {
   if (tipo !== 'aqui') voa(x, y, zoom);
   url();
   let L = [];
-  if (zoom >= PERTO) try { L = await wb.capturas(x, y, Math.min(17, Math.round(zoom))); } catch { L = []; }
+  if (zoom >= PERTO) {
+    try {
+      L = await wb.capturas(x, y, Math.min(17, Math.round(zoom)));
+      // aqui vale esperar as datas atrasadas: foto fora de ordem estraga a sequência
+      if (F.T === T) $('#evo-carga span').textContent = 'Conferindo a data de cada foto';
+      await Promise.race([L.todas, new Promise((ok) => { setTimeout(ok, 8000); })]);
+    } catch { L = []; }
+  }
   if (F.T !== T) return;
   // vindo de longe, a foto atual conhecida é de outro lugar: vale a da versão mais nova daqui
   T.agora = tipo === 'aqui' && F.agora ? F.agora : L[L.length - 1] || null;
   const g = T.agora?.date, t = wb.tileDe(x, y, Math.min(16, Math.round(zoom) + 1)), mini = (u) => u.replace('{z}', t.z).replace('{y}', t.y).replace('{x}', t.x);
-  if (L.length && g && L[L.length - 1].date.getTime() === g.getTime()) L = L.slice(0, -1);
+  // foto em preto e branco entra quase branca: parece um clarão no meio da sequência
+  L = L.filter((c) => c.date.getTime() !== g?.getTime() && c.nuvem < 0.45 && !c.cinza);
   T.wb = L.length > 0;
   // de longe, a miniatura usa um quadrado que cobre a tela
   const miniLonge = (q) => { const u = wb.tileDe(x, y, Math.max(3, Math.round(zoom) - (q.lado ? 1 : 0))); return q.url.replace('{z}', u.z).replace('{y}', u.y).replace('{x}', u.x); };
   const Q = T.wb ? L.map((c) => ({ a: c.date.getUTCFullYear(), id: `evo-${c.rel}`, url: c.url, txt: mesAno(c.date), c, max: 19, cred: CRED_WB }))
     : ANOS_EOX.map((a) => ({ a, id: `evo-${a}`, url: eoxUrl(a), txt: String(a), max: 15, cred: CRED_EOX, tom: tom(a) }));
-  Q.push(amplo ? { a: HOJE, id: 'evo-hoje', url: LONGE('cor')[0], txt: String(HOJE), max: 8, lado: 512, cred: 'Copernicus Sentinel-2, mosaico próprio' }
-    : { a: HOJE, id: 'evo-hoje', url: ESRI_FOTO, txt: g ? mesAno(g) : 'Hoje', max: 19, cred: 'Imagens © Esri, Maxar', hoje: true });
+  Q.push(amplo ? { a: HOJE, id: 'evo-hoje', url: LONGE('cor')[0], txt: String(HOJE), max: 8, lado: 512, cred: 'Copernicus Sentinel-2, mosaico próprio', tom: { 'raster-brightness-max': 0.72, 'raster-saturation': 0.12 } }
+    : { a: g ? g.getUTCFullYear() : HOJE, id: 'evo-hoje', url: ESRI_FOTO, txt: g ? mesAno(g) : 'Hoje', max: 19, cred: 'Imagens © Esri, Maxar', hoje: true });
+  if (T.wb) {
+    // nem sempre a versão mais nova da Esri tem a foto mais nova
+    const quando = (q) => (q.hoje ? g || Infinity : q.c.date);
+    Q.sort((a, b) => quando(a) - quando(b));
+    // onde a Esri passa três anos ou mais sem foto (ou parou no passado), os anos que faltam vêm do Sentinel-2
+    const tem = Q.map((q) => q.a), falta = (a) => { const b = Math.max(...tem.filter((t) => t <= a)), c = Math.min(...tem.filter((t) => t >= a)); return b < a && c > a && c - b > 2; };
+    const faltam = zoom <= 14.6 ? ANOS_EOX.filter((a) => a > 2018 && falta(a)) : [], R = await Promise.all(faltam.map((a) => ruim(a, x, y)));
+    if (F.T !== T) return;
+    faltam.forEach((a, i) => { if (!R[i]) Q.push({ a, id: `evo-${a}`, url: eoxUrl(a), txt: String(a), max: 15, cred: CRED_EOX, extra: true }); });
+    Q.sort((a, b) => a.a - b.a);
+  }
   if (!T.wb && !amplo) {
     const R = await Promise.all(ANOS_EOX.map((a) => ruim(a, x, y)));
     if (F.T !== T) return;
     T.fora = ANOS_EOX.filter((_, i) => R[i]);
   }
-  T.Q = Q.filter((q) => q.hoje || !T.fora.includes(q.a));
+  T.Q = Q.filter((q) => q.hoje || q.c || !T.fora.includes(q.a));
   // de perto, o contorno de cada garimpo; de longe, um ponto por lugar
   const cor = ['case', ['get', 'novo'], '#ffffff', '#ffb84d'];
   T.amplo = amplo;
@@ -221,16 +241,18 @@ export async function evolucao(x, y, tipo) {
   const parte = () => { if (F.T !== T) return; if (map.isMoving()) { setTimeout(parte, 150); return; } espia(0, () => { mostra(0); roda(); }); };
   setTimeout(parte, 60);
 }
-const ADIANTE = 2;
+const ADIANTE = 2, MUDA = calmo ? 0 : 420;
 /* As imagens entram aos poucos: a da vez e as duas seguintes. Assim o timelapse começa logo e a placa de vídeo não carrega
  * dezenas de fotos de uma vez. Nenhuma aparece antes de chegar inteira. */
+// de longe, o mosaico deste ano só cobre a Amazônia Legal: o do ano anterior fica por baixo, senão o resto da tela clareia
+const base = (i) => (F.T.amplo && i > 0 && i === F.T.Q.length - 1 ? i - 1 : undefined);
 function prepara(i) {
   const T = F.T, n = T.Q.length;
   T.Q.forEach((q, k) => {
-    const d = (k - i + n) % n, usa = d <= ADIANTE || k === T.i;
+    const d = (k - i + n) % n, usa = d <= ADIANTE || k === T.vista || k === base(T.vista) || T.sai?.includes(k);
     if (usa && !map.getSource(q.id)) {
       map.addSource(q.id, { ...raster([q.url], q.cred, q.max), ...(q.lado ? { tileSize: q.lado } : {}) });
-      map.addLayer({ id: q.id, type: 'raster', source: q.id, paint: { ...q.tom, 'raster-opacity': 0, 'raster-opacity-transition': { duration: calmo ? 0 : 420 }, 'raster-fade-duration': 0 } }, T.Q.slice(k + 1).map((o) => o.id).find((id) => map.getLayer(id)) || ABAIXO);
+      map.addLayer({ id: q.id, type: 'raster', source: q.id, paint: { ...q.tom, 'raster-opacity': 0, 'raster-opacity-transition': { duration: MUDA }, 'raster-fade-duration': 0 } }, T.Q.slice(k + 1).map((o) => o.id).find((id) => map.getLayer(id)) || ABAIXO);
     } else vis(q.id, usa);
   });
 }
@@ -239,12 +261,15 @@ function espia(i, vai) {
   const T = F.T, t0 = performance.now(), carga = $('#evo-carga');
   clearTimeout(T.t);
   prepara(i);
+  let seguidas = 0;
   const ve = () => {
     if (F.T !== T) return;
+    const pronta = map.isSourceLoaded(T.Q[i].id);
+    seguidas = pronta ? seguidas + 1 : 0;
     const L = T.Q.slice(i, i + 1 + ADIANTE), n = L.filter((q) => map.getSource(q.id) && map.isSourceLoaded(q.id)).length, ja = performance.now() - t0;
-    if ((ja > 60 && map.isSourceLoaded(T.Q[i].id)) || ja > 9000) { carga.hidden = true; vai(); return; }
+    if (seguidas > 2 || ja > 9000) { carga.hidden = true; vai(); return; }
     if (ja > 350) { carga.hidden = false; $('i', carga).style.setProperty('--w', (n + 0.3) / L.length); $('span', carga).textContent = `Baixando a imagem de ${T.Q[i].txt}`; }
-    T.t = setTimeout(ve, 90);
+    T.t = setTimeout(ve, 60);
   };
   ve();
 }
@@ -253,12 +278,21 @@ function mostra(i) {
   if (!T?.Q.length) return;
   T.i = i;
   const q = T.Q[i], de = i ? T.Q[i - 1].a + 1 : q.a, N = [];
-  const antes = T.vista;
-  T.vista = i;
+  // troca sem piscar: a imagem de trás fica inteira até a da frente terminar de acender (ou de apagar, se for voltando)
+  const antes = T.vista === i ? undefined : T.vista, usa = [i, base(i)], sai = [antes, base(antes)].filter((k) => k !== undefined && !usa.includes(k));
+  T.vista = i; T.sai = sai;
+  clearTimeout(T.limpa);
   prepara(i);
-  // a nova acende por cima da anterior, que só apaga depois de coberta: a troca não pisca
-  T.Q.forEach((o, k) => { if (map.getLayer(o.id) && !(k === antes && antes < i)) map.setPaintProperty(o.id, 'raster-opacity', k === i ? 1 : 0); });
-  if (antes < i) setTimeout(() => { if (F.T === T && T.vista !== antes && map.getLayer(T.Q[antes].id)) map.setPaintProperty(T.Q[antes].id, 'raster-opacity', 0); }, calmo ? 0 : 430);
+  const o = (k, v, ms) => {
+    const id = T.Q[k]?.id;
+    if (!id || !map.getLayer(id)) return;
+    map.setPaintProperty(id, 'raster-opacity-transition', { duration: ms });
+    map.setPaintProperty(id, 'raster-opacity', v);
+  };
+  T.Q.forEach((_, k) => { if (!usa.includes(k) && !sai.includes(k)) o(k, 0, 0); });
+  usa.forEach((k) => o(k, 1, antes > i ? 0 : MUDA));
+  if (antes > i) sai.forEach((k) => o(k, 0, MUDA));
+  T.limpa = setTimeout(() => { if (F.T !== T) return; sai.forEach((k) => o(k, 0, 0)); T.sai = []; prepara(i); }, MUDA + 120);
   $('#evo-data').textContent = q.txt;
   $$('#evo-tira button').forEach((b, k) => b.setAttribute('aria-pressed', k === i));
   const b = $$('#evo-tira button')[i], cx = $('#evo-tira');
@@ -275,7 +309,7 @@ function mostra(i) {
   else if (ate.length) N.push(`${ha(soma(ate))} de garimpo mapeado ${T.onde}${nv ? `, ${ha(nv)} surgidos ${de < q.a ? `de ${Math.max(de, 2019)} a ${q.a}` : `em ${q.a}`}, ${T.amplo ? 'em branco' : 'no contorno branco'}` : ''}.`);
   else N.push(`Nenhum garimpo mapeado ${T.onde} até ${q.a}.`);
   const m = q.c || (q.hoje ? F.T.agora : null);
-  N.push(q.c || q.hoje ? (m?.date ? m.aprox ? `Publicada em ${mesAno(m.date)}. A Esri não informa o dia desta foto.` : `Foto de ${dia(m.date)}${quem(m) ? `, ${quem(m)}` : ''}.` : 'Foto mais recente da Esri.') : 'Mosaico anual do Sentinel-2, sem nuvem.');
+  N.push(q.c || q.hoje ? (m?.date ? m.aprox ? `Publicada em ${mesAno(m.date)}. A Esri não informa o dia desta foto.` : `Foto de ${dia(m.date)}${quem(m) ? `, ${quem(m)}` : ''}.` : 'Foto mais recente da Esri.') : q.extra ? `Mosaico de ${q.a} do Sentinel-2, menos nítido: a Esri não tem foto deste ano aqui.` : 'Mosaico anual do Sentinel-2, sem nuvem.');
   if (q.hoje && !T.wb) N.push('Não há fotos nítidas antigas deste ponto.');
   if (T.fora.length && !i) N.push(`${lista(T.fora)} ${T.fora.length > 1 ? 'ficaram' : 'ficou'} de fora: imagem ruim aqui.`);
   $('#evo-nota').textContent = N.join(' ');
@@ -294,7 +328,7 @@ function pausa() { const T = F.T; if (!T) return; clearTimeout(T.t); T.roda = fa
 function fechaEvolucao() {
   const T = F.T;
   if (!T) return;
-  pausa(); F.T = null;
+  pausa(); clearTimeout(T.limpa); F.T = null;
   if (map.getLayer('evo-g')) { map.removeLayer('evo-g'); map.removeSource('evo-g'); }
   for (const q of T.Q) if (map.getLayer(q.id)) { map.removeLayer(q.id); map.removeSource(q.id); }
   for (const [id, v] of T.vis) vis(id, v !== 'none');
