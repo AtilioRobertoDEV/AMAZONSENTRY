@@ -2,7 +2,7 @@
  * e diz onde a câmera está, que ano a imagem mostra e o que desenhar por cima. Tudo volta se a pessoa rolar para cima. */
 import { $, $$, int, clamp, mix, faixa, suave, calmo, estreito, rola, pct, ponto, FC } from './util.js';
 import { D, garimpo, pistas, radar, soma, naCaixa, proibidas, carregaContornos, rumo } from './dados.js';
-import { map, E, AMZ, FILME, MESA, cobre, enquadra, mercX, mercY, deMercY, dados, vis, radarNoMapa, alturaRadar, desenhaGarimpo, eixo } from './mapa.js';
+import { map, E, AMZ, TINTA, MESA, cobre, enquadra, mercX, mercY, deMercY, dados, vis, radarNoMapa, alturaRadar, desenhaGarimpo, eixo } from './mapa.js';
 
 const tela = $('#desenho'), g = tela.getContext('2d');
 let Q = null, chaves = [], ativa = false, raf = 0, y = 0, trecho = '', fila = null;
@@ -38,7 +38,7 @@ export function fecha() {
   removeEventListener('resize', medidas);
   for (const L of Object.values(camadas)) for (const c of L) vis(c.id, false);
   g.clearRect(0, 0, tela.width, tela.height);
-  map.setPaintProperty('f-ir', 'raster-opacity', 1);
+  map.setPaintProperty('f-cor', 'raster-opacity', 1);
   map.setPaintProperty('estados-linha', 'line-opacity', 0.35);
   map.setPaintProperty('brasil-linha', 'line-opacity', 0.5);
   map.setPaintProperty('brasil-papel', 'fill-opacity', 1);
@@ -53,7 +53,7 @@ export function fecha() {
 /* O Sentinel-2 desce de polo a polo numa faixa de 290 km de largura, inclinada, e volta deslocado a cada órbita.
  * A primeira imagem do site aparece do mesmo jeito: faixa por faixa, de cima para baixo. */
 function varredura() {
-  const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio, 2);
+  const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio, 1.5);
   tela.width = W * dpr; tela.height = H * dpr;
   const km = (d) => d / (40075 / (512 * 2 ** map.getZoom()));      // km -> px na tela
   const larg = km(290), incl = Math.tan((9 * Math.PI) / 180);
@@ -78,7 +78,7 @@ function varredura() {
       g.fill();
       if (p < 1) {
         g.globalCompositeOperation = 'source-over';
-        g.strokeStyle = FILME; g.globalAlpha = 0.5 * (1 - p); g.lineWidth = 1;
+        g.strokeStyle = TINTA; g.globalAlpha = 0.5 * (1 - p); g.lineWidth = 1;
         g.beginPath(); g.moveTo(topo - larg - h * incl, h); g.lineTo(topo - h * incl, h); g.stroke();
         g.globalAlpha = 1;
       }
@@ -95,7 +95,7 @@ function varredura() {
 
 // ------------------------------------------------------------------ câmera
 function medidas() {
-  const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio, 2);
+  const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio, 1.5);
   if (!st.varrendo) { tela.width = W * dpr; tela.height = H * dpr; }
   const cel = estreito();
   const amz = enquadra(AMZ, cel ? { top: 118, bottom: H * 0.42, left: 14, right: 14 } : { top: 70, bottom: 40, left: W * 0.385, right: 8 });
@@ -207,7 +207,7 @@ function quadro() {
   bacia(P, c);
   // a chapa sai da mesa de luz para as pistas se alinharem
   const some = suave(faixa(P['s-fila'], 0.1, 0.32)) * (1 - suave(faixa(P['s-fila'], 1.05, 1.5)));
-  map.setPaintProperty('f-ir', 'raster-opacity', 1 - some);
+  map.setPaintProperty('f-cor', 'raster-opacity', 1 - some);
   const br = estreito() ? 0 : 1 - some;         // no celular o texto fica em cima do resto do Brasil
   map.setPaintProperty('estados-linha', 'line-opacity', 0.35 * br);
   map.setPaintProperty('brasil-linha', 'line-opacity', 0.5 * br);
@@ -240,9 +240,8 @@ function visor(P) {
     return;
   }
   const L = modo === 'bacia' ? D.garimpo.it : (hud[`L${modo}`] ||= naCaixa(Q[modo].lim));
-  rola(hud.n, soma(L.filter((o) => o.a <= ano)), (n) => int(n), 420);
+  if (ano < 2018) rola(hud.n, 0, () => '', 1); else rola(hud.n, soma(L.filter((o) => o.a <= ano)), (n) => int(n), 420);
   hud.txt.textContent = modo === 'bacia' ? 'hectares de garimpo mapeado' : ano < 2018 ? 'o mapeamento começa em 2018' : 'hectares de garimpo neste quadro';
-  if (ano < 2018) hud.n.textContent = '';
 }
 function bacia(P, c) {
   if (!D.garimpo) return;
@@ -257,7 +256,7 @@ function bacia(P, c) {
 }
 
 // ------------------------------------------------------------------ desenho por cima do mapa
-const CORST = { 1: FILME, 2: '#a8697a', 3: '#d2244f', 4: '#0b7a80' };
+const CORST = { 1: '#c8145f', 2: '#7d4fd0', 3: '#7c8c82', 4: '#c8145f' };
 const pistaDoTrecho = () => { const l = Q?.pista?.lim; return l && D.ar ? D.ar.L.filter((r) => r.x > l[0] && r.x < l[2] && r.y > l[1] && r.y < l[3])[0] : null; };
 
 /** As pistas sem registro em fila, da maior para a menor, cada traço no comprimento real. */
@@ -285,14 +284,14 @@ function desenha(P, c) {
     const comp = mix(7, f.h, m), a = f.ang + ((((-Math.PI / 2 - f.ang) % Math.PI) - Math.PI) % Math.PI) * m;
     const cx = mix(pt.x, f.x, m), cy = mix(pt.y, fila.chao - f.h / 2, m), dx = (Math.cos(a) * comp) / 2, dy = (Math.sin(a) * comp) / 2;
     g.globalAlpha = chega * (1 - faixa(p, 1.45, 1.75));
-    g.strokeStyle = m < 0.35 ? '#ffe066' : CORST[f.r.st];
+    g.strokeStyle = m < 0.35 ? '#ff4f9a' : CORST[f.r.st];
     g.lineWidth = mix(2, Math.max(0.8, fila.passo * 0.62), m);
     g.beginPath(); g.moveTo(cx - dx, cy - dy); g.lineTo(cx + dx, cy + dy); g.stroke();
   }
   // régua de comprimento
   const v = faixa(vai, 0.75, 1);
   if (v > 0) {
-    g.globalAlpha = v; g.fillStyle = FILME; g.strokeStyle = 'rgba(37,7,15,.28)'; g.lineWidth = 1; g.font = '500 13px Anybody, sans-serif'; g.textAlign = 'right';
+    g.globalAlpha = v; g.fillStyle = TINTA; g.strokeStyle = 'rgba(14,33,24,.28)'; g.lineWidth = 1; g.font = '500 13px Anybody, sans-serif'; g.textAlign = 'right';
     for (const mts of [500, 1000, 1500, 2000]) {
       if (mts > fila.max) continue;
       const yy = fila.chao - (mts / fila.max) * fila.alto;

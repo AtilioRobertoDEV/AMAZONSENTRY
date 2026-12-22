@@ -46,7 +46,7 @@ function avisa(tipo, x, y, nota, rotulo, pontas) {
   const corpo = `${nota}\n\nAberta pelo botão do mapa. Não mude o título.${pontas ? `\n\neixo: ${JSON.stringify(pontas)}` : ''}`;
   return `<a href="${REPO}/issues/new?title=${encodeURIComponent(`${tipo}: ${ll(x, y)}`)}&body=${encodeURIComponent(corpo)}" target="_blank" rel="noopener">${rotulo}</a>`;
 }
-const evolui = (tipo = '', xy = '') => `<button class="chave" data-evolui="${xy}" data-tipo="${tipo}">Ver a evolução por satélite</button>`;
+const evolui = (tipo = '', xy = '') => `<button class="chave" data-evolui="${xy}" data-tipo="${tipo}">Timelapse deste lugar</button>`;
 function pe(x, y, extra = '') {
   const u = ufDe(x, y);
   return `<div class="lugar"><p>${u ? `${esc(u.nome)}. ` : ''}<span class="ll">${ll(x, y)}</span></p>
@@ -149,7 +149,7 @@ function fatias(r) {
   const y0 = D.ar.y0;
   return `<div class="fatias" role="img" aria-label="Quanto da pista estava limpa em cada ano">${[...r.sr].map((c, i) => { const a = y0 + i;
     return `<span title="${c === '-' ? `${a}: imagem ruim, ano ignorado` : `${a}: ${+c * 10}% da pista limpa`}"${c === '-' ? ' class="ruim"' : ''}><i style="--h:${c === '-' ? 0 : (+c / 9).toFixed(2)};--d:${i * 45}ms"></i><em>${String(a).slice(2)}</em></span>`; }).join('')}</div>
-    <p class="fina">Claro é chão limpo, vermelho é mato em cima da pista. Medido no Sentinel-2${r.sr.includes('-') ? '; ano riscado teve imagem ruim' : ''}.</p>`;
+    <p class="fina">Bege é chão limpo, verde é mato em cima da pista. Medido no Sentinel-2${r.sr.includes('-') ? '; ano riscado teve imagem ruim' : ''}.</p>`;
 }
 function nascimento(r) {
   const { b0, b1 } = r;

@@ -39,11 +39,11 @@ function monta() {
         <p>Os contornos aparecem quando você aproxima o mapa.</p></details>
     </div></div></div>
     ${interruptor('pistas', 'Pistas de pouso', GLIFO.pistas)}
-      <ul id="situ"></ul><div id="tipos" role="group" aria-label="Tipos de pista"></div><div id="bombas"></div>
+      <h3>Situação de cada pista</h3><ul id="situ"></ul><h3>Quais aparecem</h3><div id="tipos" role="group" aria-label="Tipos de pista"></div><div id="bombas"></div>
     </div></div></div>
     ${interruptor('fisc', 'Fiscalização do Ibama', GLIFO.fisc)}<div id="fisc"></div></div></div></div>
     <h3 id="fundo-h">Fundo</h3>
-    <div id="fundos" role="group" aria-labelledby="fundo-h">${[['ir', 'Infravermelho'], ['natural', 'Cor natural'], ['mapa', 'Mapa'], ['relevo', 'Relevo']].map(([k, n]) => `<button data-fundo="${k}"><img src="img/fundo-${k}.webp" alt="" width="72" height="52"><span>${n}</span></button>`).join('')}</div>
+    <div id="fundos" role="group" aria-labelledby="fundo-h">${[['natural', 'Satélite'], ['mapa', 'Mapa'], ['relevo', 'Relevo'], ['ir', 'Infravermelho']].map(([k, n]) => `<button data-fundo="${k}"><img src="img/fundo-${k}.webp" alt="" width="72" height="52"><span>${n}</span></button>`).join('')}</div>
     <p class="pe"><span id="em"></span> <button class="fio" data-fontes>Fontes e limites</button></p>
   </div>
   <div class="folha" id="f-radar"><p id="r-frase"></p><p id="r-teste"></p><ol id="r-lista"></ol><h3>Pontos novos</h3><p class="fina">Ainda não há garimpo mapeado ali, mas o que há em volta lembra os lugares onde abriu.</p><ol id="r-novos"></ol>
@@ -103,7 +103,7 @@ export async function entra(vista, { url: q, deAbertura } = {}) {
   busca.rotulos();
   if (q) { const ev = (q.get('evolucao') || '').split(',').map(Number); if (ev.length === 2 && ev.every(Number.isFinite)) fotos.evolucao(ev[0], ev[1]); const im = q.get('imagem'); if (im) fotos.escolhe(im); }
 }
-export function sai() { S.vista = 'fora'; para(); ficha.fecha(); fotos.fecha(); saiRadar(); fisc.desenha(null); recolhe(); pistasNoMapa([]); dados('d-areas', []); dados('d-anm', []); fundo('ir'); vis('nomes', false); vis('nomes-pt', false); }
+export function sai() { S.vista = 'fora'; para(); ficha.fecha(); fotos.fecha(); saiRadar(); fisc.desenha(null); recolhe(); pistasNoMapa([]); dados('d-areas', []); dados('d-anm', []); fundo('natural'); vis('nomes', false); vis('nomes-pt', false); }
 function casa(vista) {
   const cel = estreito(), pad = cel ? { top: 60, bottom: 190, left: 8, right: 8 } : { top: 76, bottom: 150, left: 356, right: 60 };
   const c = enquadra(AMZ, pad);
@@ -194,7 +194,7 @@ function textosPistas() {
   tot('pistas', A.lista.length + A.reg.length, int);
   $('#situ').innerHTML = [1, 4, 2, 3].map((k) => `<li data-st="${k}" title="${SITU[k][1]}"><i></i>${SITU[k][0]}<b>${int(A.st[k])}</b></li>`).join('');
   const hist = S.modo === 'ano';
-  $('#tipos').innerHTML = TIPOS.map(([k, n, t]) => { const sem = hist && k.startsWith('reg'); return `<button data-tipo="${k}" aria-pressed="${S.tipos.has(k) && !sem}" title="${sem ? 'Sem data de abertura: só aparece fora do ano a ano' : t}"${sem ? ' disabled' : ''}>${n} <b>${int(A.n[k] || 0)}</b></button>`; }).join('');
+  $('#tipos').innerHTML = TIPOS.map(([k, n, t]) => { const sem = hist && k.startsWith('reg'); return `<button data-tipo="${k}" aria-pressed="${S.tipos.has(k) && !sem}" title="${sem ? 'Sem data de abertura: só aparece fora do ano a ano' : t}"${sem ? ' disabled' : ''}><i data-cor="${['0', 'fora'].includes(k) ? 'rosa' : k.startsWith('reg') ? 'azul' : 'claro'}"></i>${n} <b>${int(A.n[k] || 0)}</b></button>`; }).join('');
   json('pistas-inutilizadas.json').then(bombas);
 }
 /** Pistas que as Forças Armadas inutilizaram na Terra Yanomami. A posição de cada uma não é pública: fica fora do mapa. */
@@ -208,7 +208,7 @@ function bombas(doc) {
 }
 
 // ------------------------------------------------------------------ linha do tempo
-/* Uma coluna por ano: a barra é o garimpo que surgiu, os riscos amarelos em cima são as pistas que surgiram. 2018 é a linha
+/* Uma coluna por ano: a barra é o garimpo que surgiu, os riscos rosa em cima são as pistas que surgiram. 2018 é a linha
  * de base (tudo o que já existia), cinco vezes maior: a barra sai cortada para não achatar as outras. */
 const ANOS = Array.from({ length: HOJE - 2018 + 1 }, (_, i) => 2018 + i);
 function montaRegua() {
@@ -346,7 +346,7 @@ export function url() {
   const t = [...S.tipos].sort();
   if (t.join() !== '0,regg') q.set('pistas', t.map((k) => TIPO_URL[k] || k).join(','));
   if (S.legal !== 'todos') q.set('autorizacao', S.legal);
-  if (E.fundo !== 'ir') q.set('fundo', E.fundo);
+  if (E.fundo !== 'natural') q.set('fundo', E.fundo);
   const im = fotos.imagem();
   if (im) q.set('imagem', im);
   const ev = fotos.evolucaoAberta();
@@ -364,7 +364,7 @@ function leUrl(q) {
   const t = (q.get('pistas') || '').split(',').map((x) => Object.keys(TIPO_URL).find((k) => TIPO_URL[k] === x) || x).filter((x) => TIPOS.some(([k]) => k === x));
   if (t.length) S.tipos = new Set(t);
   if (['sem', 'com'].includes(q.get('autorizacao'))) S.legal = q.get('autorizacao');
-  if (['natural', 'mapa', 'relevo'].includes(q.get('fundo'))) E.fundo = q.get('fundo');
+  if (['ir', 'mapa', 'relevo'].includes(q.get('fundo'))) E.fundo = q.get('fundo');
   const em = (q.get('em') || '').split(',').map(Number);
   if (em.length === 3 && em.every(Number.isFinite)) map.jumpTo({ center: [em[1], em[0]], zoom: em[2], pitch: 0, bearing: 0 }); else q.delete('em');
 }

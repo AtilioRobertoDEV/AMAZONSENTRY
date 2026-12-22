@@ -1,15 +1,15 @@
-"""Mosaico infravermelho da Amazônia Legal, feito de cenas Sentinel-2 L2A sem nuvem.
+"""Mosaicos da Amazônia Legal feitos de cenas Sentinel-2 L2A sem nuvem.
 
-É a imagem que abre o site: infravermelho próximo, vermelho e verde (B08, B04, B03) nos canais
-vermelho, verde e azul. Folha viva reflete muito infravermelho e sai vermelha; terra nua, areia,
-rejeito de garimpo e pista de pouso saem claros e azulados; água limpa sai quase preta.
+São as imagens de fundo do site. Em cor natural (B04, B03, B02) é a que abre o site e a que aparece de longe no mapa. A
+outra, opcional, é em infravermelho (B08, B04, B03): folha viva sai vermelha, terra nua sai clara e azulada.
 
-    python infravermelho.py cenas      # lista as cenas menos nubladas de cada quadrícula
-    python infravermelho.py mosaico    # mediana sem nuvem de cada quadrícula (~160 m), em .npz
-    python infravermelho.py completa   # fecha os buracos com cenas de outros meses
-    python infravermelho.py tiles      # junta, colore e corta em site/img/ir/{z}/{x}/{y}.webp
-    python infravermelho.py quadros    # recortes de 10 m, ano a ano, dos lugares da abertura
-    python infravermelho.py exporta    # colore os recortes em site/img/quadros/
+    python infravermelho.py cenas        # lista as cenas menos nubladas de cada quadrícula
+    python infravermelho.py mosaico      # percentil sem nuvem de cada quadrícula (~160 m), em .npz
+    python infravermelho.py completa     # fecha os buracos com cenas de outros meses
+    python infravermelho.py tiles        # junta, colore e corta em site/img/cor/{z}/{x}/{y}.webp
+    python infravermelho.py tiles ir     # o mesmo, em infravermelho, em site/img/ir
+    python infravermelho.py quadros      # recortes de 10 m, ano a ano, dos lugares da abertura
+    python infravermelho.py exporta      # colore os recortes em site/img/quadros/
 
 Só precisa rodar de novo para trocar a imagem de fundo (uma vez por ano basta).
 """
@@ -28,11 +28,11 @@ from sentinel2 import BUCKET, PREFIX, _s3_list, _session
 
 RAIZ = Path(__file__).resolve().parent.parent
 TRAB = Path(os.environ.get("IR_TRABALHO", "/tmp/ir"))
-SAIDA = RAIZ / "site" / "img" / "ir"
+SAIDA = RAIZ / "site" / "img"
 ESTADOS = RAIZ / "site" / "data" / "base" / "estados.geojson"
 AMZ = {"AC", "AM", "AP", "MA", "MT", "PA", "RO", "RR", "TO"}
 RUIM = (0, 1, 3, 8, 9, 10)        # SCL: sem dado, saturado, sombra, nuvem, cirrus
-BANDAS = ("B08", "B04", "B03")
+BANDAS = ("B08", "B04", "B03", "B02")
 LADO = 687                        # pixels da quadrícula de 110 km no nível de 160 m
 ANO = int(os.environ.get("IR_ANO", "2026"))
 
@@ -279,6 +279,15 @@ def cor(b, desl_nir=0.0):
     return np.stack([R, G, B], -1).clip(0, 1)
 
 
+def natural(b):
+    """Reflectância (NIR, vermelho, verde, azul) x 10000 -> RGB em cor natural, com a sombra da copa aberta."""
+    r, g, a = (b[i].astype("f4") / 10000 for i in (1, 2, 3))
+    R = _curva(r, [(0, 0.04), (0.015, 0.13), (0.03, 0.22), (0.05, 0.33), (0.09, 0.50), (0.15, 0.70), (0.24, 0.87), (0.4, 1)])
+    G = _curva(g, [(0, 0.04), (0.02, 0.14), (0.035, 0.25), (0.05, 0.345), (0.09, 0.53), (0.14, 0.69), (0.22, 0.86), (0.36, 1)])
+    B = _curva(a, [(0, 0.05), (0.012, 0.11), (0.025, 0.19), (0.04, 0.26), (0.07, 0.41), (0.12, 0.60), (0.2, 0.82), (0.32, 1)])
+    return np.stack([R, G, B], -1).clip(0, 1)
+
+
 def sem_faixas(img, dentro, res, fino=11, largo=210):
     """Tira as emendas: a mesma mata sai mais clara de um lado da passagem do satélite que do outro, e muda de mês em mês.
 
@@ -287,13 +296,13 @@ def sem_faixas(img, dentro, res, fino=11, largo=210):
     from scipy import ndimage as ndi
     k = 8
     H, W = img.shape[1] // k * k, img.shape[2] // k * k
-    red = img[:, :H, :W].reshape(3, H // k, k, W // k, k).mean((2, 4))
+    red = img[:, :H, :W].reshape(len(img), H // k, k, W // k, k).mean((2, 4))
     ok = dentro[:H, :W].reshape(H // k, k, W // k, k).mean((1, 3)) > 0.95
     mata = (ok & (red[1] < 450) & (red[0] > 1700)).astype("f4")
     km = 1000 / (res * k)
     mf, ml = (ndi.gaussian_filter(mata, s * km, truncate=3) for s in (fino, largo))
     cx = (np.arange(W) + 0.5) / k - 0.5
-    for i in range(3):
+    for i in range(len(img)):
         v = red[i] * mata
         d = ndi.gaussian_filter(v, fino * km, truncate=3) / np.maximum(mf, 1e-3) - ndi.gaussian_filter(v, largo * km, truncate=3) / np.maximum(ml, 1e-3)
         d *= np.clip((mf - 0.04) / 0.2, 0, 1)
@@ -311,7 +320,8 @@ ZMAX = 8              # tiles de 512 px: mesmo detalhe do zoom 9 de 256 px (~300
 TILE = 512
 
 
-def tiles():
+def tiles(qual="natural"):
+    pinta, saida = {"natural": (natural, SAIDA / "cor"), "ir": (cor, SAIDA / "ir")}[qual]
     from PIL import Image
     from rasterio.features import rasterize
     from rasterio.transform import Affine, from_origin
@@ -329,7 +339,7 @@ def tiles():
     W, H = (tx1 - tx0 + 1) * TILE, (ty1 - ty0 + 1) * TILE
     ox, oy = tx0 * lado - M, M - ty0 * lado
     print("grade", W, H, "tiles", tx0, tx1, ty0, ty1, flush=True)
-    soma, peso = np.zeros((3, H, W), "f4"), np.zeros((H, W), "f4")
+    soma, peso = np.zeros((len(BANDAS), H, W), "f4"), np.zeros((H, W), "f4")
     rampa = np.minimum(np.arange(LADO) + 1, LADO - np.arange(LADO)).astype("f4").clip(0, 60) / 60
     pena = np.minimum.outer(rampa, rampa) ** 1.5
     for f in sorted((TRAB / "q").glob("*.npz")):
@@ -345,18 +355,18 @@ def tiles():
         if c1 <= c0 or l1 <= l0:
             continue
         dt = from_origin(ox + c0 * res, oy - l0 * res, res, res)
-        alvo = np.zeros((4, l1 - l0, c1 - c0), "f4")
+        alvo = np.zeros((len(BANDAS) + 1, l1 - l0, c1 - c0), "f4")
         reproject(np.concatenate([b * w, w[None]]), alvo, src_transform=tr, src_crs=epsg, dst_transform=dt, dst_crs=3857,
                   resampling=Resampling.bilinear)
-        soma[:, l0:l1, c0:c1] += alvo[:3]
-        peso[l0:l1, c0:c1] += alvo[3]
+        soma[:, l0:l1, c0:c1] += alvo[:-1]
+        peso[l0:l1, c0:c1] += alvo[-1]
     soma /= np.maximum(peso, 1e-4)
     geom = transform_geom(4326, 3857, area.__geo_interface__)
     dentro = rasterize([geom], (H, W), transform=from_origin(ox, oy, res, res), dtype="uint8")
     soma = sem_faixas(soma, dentro, res)
     img = np.zeros((H, W, 4), "u1")
     for i in range(0, H, 1024):
-        img[i:i + 1024, :, :3] = (cor(soma[:, i:i + 1024]) * 255).astype("u1")
+        img[i:i + 1024, :, :3] = (pinta(soma[:, i:i + 1024]) * 255).astype("u1")
     img[..., 3] = 255 * ((dentro > 0) & (peso > 1e-3))
     del soma, peso
     img[img[..., 3] == 0] = 0
@@ -377,7 +387,7 @@ def tiles():
         for i in range(pil.width // TILE):
             for j in range(pil.height // TILE):
                 t = pil.crop((i * TILE, j * TILE, (i + 1) * TILE, (j + 1) * TILE))
-                p = SAIDA / str(z) / str(tx0 + i) / f"{ty0 + j}.webp"
+                p = saida / str(z) / str(tx0 + i) / f"{ty0 + j}.webp"
                 p.parent.mkdir(parents=True, exist_ok=True)
                 if t.getextrema()[3][1] == 0:
                     t = Image.new("RGBA", (1, 1))       # fora da Amazônia: evita um 404 por tile
@@ -399,15 +409,15 @@ def exporta():
     for nome in LUGARES:
         zs = {int(f.stem.split("-")[-1]): np.load(f) for f in sorted((TRAB / "quadros").glob(f"{nome}-*.npz"))}
         # iguala a mata de um ano para o outro (sol e ar mudam), senão a sequência pisca
-        med = {a: [np.median(z["b"][i][z["b"][i] > 0]) for i in range(3)] for a, z in zs.items()}
-        alvo = [np.median([m[i] for m in med.values()]) for i in range(3)]
+        med = {a: [np.median(z["b"][i][z["b"][i] > 0]) for i in range(len(BANDAS))] for a, z in zs.items()}
+        alvo = [np.median([m[i] for m in med.values()]) for i in range(len(BANDAS))]
         anos = []
         for a, z in zs.items():
             b = z["b"].astype("f4")
             falta = b[0] == 0
-            for i in range(3):
+            for i in range(len(BANDAS)):
                 b[i] = b[i] * (alvo[i] / med[a][i]) if i == 0 else b[i] + (alvo[i] - med[a][i])
-            rgb = (cor(b) * 255).astype("u1")
+            rgb = (natural(b) * 255).astype("u1")
             h, w = falta.shape
             e = 0.10
             rx = np.minimum(np.arange(w) + 0.5, w - np.arange(w) - 0.5) / (w * e)

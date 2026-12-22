@@ -1,11 +1,11 @@
 # AMAZON SENTRY
 
-Garimpo e pistas de pouso sem registro na Amazônia, vistos no infravermelho do satélite:
+Garimpo e pistas de pouso sem registro na Amazônia, ano a ano, vistos do satélite:
 <https://atiliorobertodev.github.io/AMAZONSENTRY/>
 
 - **Começo**: a história contada pela rolagem, do alto da Amazônia até o chão de uma pista.
 - **Mapa**: garimpo ano a ano desde 2018, com ou sem autorização da ANM; pistas sem registro e a situação de
-  cada uma; fiscalização do Ibama; todas as fotos nítidas antigas de cada lugar e a evolução delas.
+  cada uma; fiscalização do Ibama; timelapse em qualquer zoom e todas as fotos nítidas antigas de cada lugar.
 - **Radar IA**: onde o garimpo deve surgir no ano que vem.
 - **Quem liberou a lavra**: títulos de mineração por governo, ministro, lugar e titular, desde 1995.
 
@@ -24,7 +24,7 @@ então o site não depende de uma fonte externa estar no ar na hora da visita (s
 | Fiscalização | Ibama (dados abertos) e Portal da Transparência | diária |
 | Perda de floresta (só para o radar e a conferência) | [GLAD-L](https://glad.umd.edu/) e [Hansen/UMD](https://glad.earthengine.app/view/global-forest-change) | diária e anual |
 | Quem liberou a lavra | ANM, microdados do Cadastro Mineiro | manual |
-| Imagem infravermelha | Copernicus Sentinel-2, mosaico próprio | manual, uma vez por ano |
+| Imagem de fundo (cor natural e infravermelho) | Copernicus Sentinel-2, mosaico próprio | manual, uma vez por ano |
 | Foto de perto | Esri World Imagery e Wayback; Sentinel-2 cloudless © EOX | na hora |
 
 ## Como funciona
@@ -44,7 +44,7 @@ site/                  o site (MapLibre GL, módulos do navegador, sem build)
 scripts/data-branch.sh guarda os dados na branch `data` (um único commit)
 ```
 
-Refazer o mosaico infravermelho (`pip install -r pipeline/requirements.txt pillow`, leva perto de 1 hora):
+Refazer o mosaico da Amazônia (`pip install -r pipeline/requirements.txt pillow`, leva perto de 1 hora):
 
 ```bash
 cd pipeline && for p in cenas mosaico completa tiles quadros exporta; do IR_ANO=2026 python infravermelho.py $p; done

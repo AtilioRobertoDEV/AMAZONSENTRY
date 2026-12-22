@@ -1,7 +1,8 @@
 /* O mapa: fundos, camadas de dados e as cores de cada uma. Quem decide o que aparece é o painel.js e a abertura.js.
  *
- * Gramática visual: terra arrancada = pontos e curvas azul-claros; pista = traço na direção real; proibido = tracejado
- * branco; previsão = coluna vazada; de perto, cada garimpo vira o quadro da sua área (cheio sem lavra, vazado com lavra). */
+ * Gramática visual: garimpo = pontos e curvas âmbar; pista sem registro = traço rosa na direção real; azul = tem
+ * registro ou autorização; proibido = tracejado branco; previsão = coluna. De perto, cada garimpo vira o quadro da sua área
+ * (cheio sem lavra, vazado com lavra). */
 import { VAZIO, FC, ponto, quadrado, suave, faixa } from './util.js';
 import { D, naCaixa, curvas, rumo } from './dados.js';
 
@@ -10,29 +11,33 @@ export const ESRI_FOTO = ESRI('World_Imagery');
 export const raster = (tiles, attribution, maxzoom = 19) => ({ type: 'raster', tiles, tileSize: 256, attribution, maxzoom });
 export const AMZ = [[-73.99, -18.05], [-43.95, 5.28]];       // Amazônia Legal
 export const BRASIL = [[-74, -33.8], [-34.7, 5.3]];
-export const MESA = '#e3edeb', FILME = '#25070f';
+export const MESA = '#e4eae5', TINTA = '#0e2118';
 
 // cores sobre a foto (escura) e sobre os mapas claros
 const CORES = {
-  foto: { curva: ['#79b9bd', '#97d0cf', '#b9e6e1', '#d9f6f2', '#ffffff'], ponto: '#d4faf4', quadro: '#c9fff6', linha: FILME,
-    usa: '#ffe066', perde: '#d9b765', reabriu: '#ffffff', some: '#ff9bb0', casa: FILME, aldeia: '#d2bbff', cidade: '#a9d2ff', anac: '#f2efe6', perto: '#ffb25c',
-    proibido: '#ffffff', lavra: '#cbbdff', fisc: ['#8fb24d', '#a6c964', '#bfdf80', '#d8f2a2', '#f1ffcd'], anel: '#e6ffb0', radar: '#ffffff' },
-  papel: { curva: ['#8fc9c6', '#58a9a8', '#2b8788', '#0f6669', '#07474b'], ponto: '#0b6b70', quadro: '#0b6b70', linha: FILME,
-    usa: '#7a4b00', perde: '#a8803a', reabriu: '#25070f', some: '#c2214e', casa: '#ffffff', aldeia: '#6a45b8', cidade: '#1f63a8', anac: '#6b6460', perto: '#c25f00',
-    proibido: '#a5163c', lavra: '#5a3fb0', fisc: ['#9dbb5b', '#7f9f38', '#648420', '#4a6a10', '#2e4a05'], anel: '#3f5f0a', radar: '#a5163c' },
+  foto: { curva: ['#c9822e', '#e2973a', '#ffb84d', '#ffd084', '#fff0d0'], ponto: '#ffc25c', quadro: '#ffb84d',
+    usa: '#ff4f9a', perde: '#c9a4ff', reabriu: '#ffffff', some: '#a3b3a9', casa: TINTA, aldeia: '#c3e4ff', cidade: '#c3e4ff', anac: '#7db8ff', perto: '#4a9bff',
+    proibido: '#ffffff', lavra: '#7db8ff', fisc: ['#3fa9a8', '#56bfbc', '#6fd6d1', '#93e8e3', '#c4faf6'], anel: '#7ff0ea', radar: ['#ffe3b0', '#ffab3d', '#ff7a14'], clareira: '#ffffff' },
+  papel: { curva: ['#dda562', '#c78232', '#ab6113', '#874604', '#5e2e00'], ponto: '#b35c00', quadro: '#b35c00',
+    usa: '#c8145f', perde: '#7d4fd0', reabriu: '#0e2118', some: '#7c8c82', casa: '#ffffff', aldeia: '#3f86d6', cidade: '#3f86d6', anac: '#1f5fae', perto: '#1f5fae',
+    proibido: '#0e2118', lavra: '#1f5fae', fisc: ['#63b4b5', '#3b9a9c', '#0a7a80', '#075b60', '#043f43'], anel: '#0a7a80', radar: ['#f0c27a', '#cf7a12', '#8a3b00'], clareira: '#0e2118' },
 };
-export const E = { fundo: 'ir', perto: 10.2 };
+// mosaico próprio, leve, usado de longe; de perto entra a foto da Esri
+export const LONGE = (qual) => [new URL(`img/${qual}/{z}/{x}/{y}.webp`, document.baseURI).href.replace(/%7B/g, '{').replace(/%7D/g, '}')];
+const proprio = (qual, attribution) => ({ type: 'raster', tiles: LONGE(qual), tileSize: 512, minzoom: 3, maxzoom: 8, bounds: [-74.05, -18.1, -43.9, 5.35], attribution });
+export const E = { fundo: 'natural', perto: 10.2 };
 export const claro = () => E.fundo === 'mapa' || E.fundo === 'relevo';
 export const cores = () => CORES[claro() ? 'papel' : 'foto'];
 
 export const map = new maplibregl.Map({
   container: 'mapa', bounds: AMZ, minZoom: 2.4, maxZoom: 17, maxPitch: 65, attributionControl: false, fadeDuration: 150, dragRotate: true,
-  canvasContextAttributes: { antialias: true },
+  // tela de altíssima densidade não ganha nitidez com mapa em 2x ou 3x, só esquenta a placa de vídeo
+  pixelRatio: Math.min(devicePixelRatio || 1, 1.5),
   style: {
     version: 8,
     sources: {
-      ir: { type: 'raster', tiles: [new URL('img/ir/{z}/{x}/{y}.webp', document.baseURI).href.replace(/%7B/g, '{').replace(/%7D/g, '}')],
-        tileSize: 512, minzoom: 3, maxzoom: 8, bounds: [-74.05, -18.1, -43.9, 5.35], attribution: 'Infravermelho: Copernicus Sentinel-2, mosaico próprio' },
+      cor: proprio('cor', 'Copernicus Sentinel-2, mosaico próprio'),
+      ir: proprio('ir', 'Infravermelho: Copernicus Sentinel-2, mosaico próprio'),
       sat: raster([ESRI_FOTO], 'Imagens © Esri, Maxar, Earthstar Geographics'),
       mapa: raster([ESRI('World_Street_Map')], 'Mapa © Esri, HERE, Garmin, OpenStreetMap'),
       relevo: raster([ESRI('World_Terrain_Base')], 'Relevo © Esri, USGS, NOAA', 13),
@@ -44,16 +49,17 @@ export const map = new maplibregl.Map({
     },
     layers: [
       { id: 'mesa', type: 'background', paint: { 'background-color': MESA } },
-      { id: 'brasil-papel', type: 'fill', source: 'brasil', paint: { 'fill-color': '#d3e0dd' } },
+      { id: 'brasil-papel', type: 'fill', source: 'brasil', paint: { 'fill-color': '#d5ded7' } },
       { id: 'f-mapa', type: 'raster', source: 'mapa', layout: { visibility: 'none' }, paint: { 'raster-saturation': -0.35 } },
       { id: 'f-relevo', type: 'raster', source: 'relevo', layout: { visibility: 'none' }, paint: { 'raster-saturation': -0.3 } },
       { id: 'f-sombra', type: 'hillshade', source: 'dem', layout: { visibility: 'none' },
-        paint: { 'hillshade-exaggeration': 0.55, 'hillshade-shadow-color': '#3a1a22', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#5c3a42' } },
+        paint: { 'hillshade-exaggeration': 0.55, 'hillshade-shadow-color': '#1b3a2b', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#50635a' } },
       { id: 'f-rotulos', type: 'raster', source: 'rotulos', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.85 } },
-      { id: 'f-ir', type: 'raster', source: 'ir', paint: { 'raster-fade-duration': 0 } },
+      { id: 'f-cor', type: 'raster', source: 'cor', paint: { 'raster-fade-duration': 0 } },
+      { id: 'f-ir', type: 'raster', source: 'ir', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0 } },
       { id: 'f-sat', type: 'raster', source: 'sat', paint: { 'raster-opacity': 0 } },
-      { id: 'estados-linha', type: 'line', source: 'estados', paint: { 'line-color': FILME, 'line-width': 0.7, 'line-opacity': 0.35 } },
-      { id: 'brasil-linha', type: 'line', source: 'brasil', paint: { 'line-color': FILME, 'line-width': 1, 'line-opacity': 0.5 } },
+      { id: 'estados-linha', type: 'line', source: 'estados', paint: { 'line-color': TINTA, 'line-width': 0.7, 'line-opacity': 0.35 } },
+      { id: 'brasil-linha', type: 'line', source: 'brasil', paint: { 'line-color': TINTA, 'line-width': 1, 'line-opacity': 0.5 } },
     ],
   },
 });
@@ -65,24 +71,20 @@ const dados = (id, fs) => map.getSource(id)?.setData(fs ? FC(fs) : VAZIO);
 export { vis, dados };
 
 // ------------------------------------------------------------------ fundos
-/* "ir": o mosaico infravermelho de longe, que vira a foto nítida da Esri de perto. "natural": a Esri em qualquer zoom. */
+/* "natural" e "ir": de longe o mosaico próprio, em cor natural ou infravermelho; de perto, nos dois, a foto nítida da Esri. */
 export function fundo(qual) {
   E.fundo = qual;
-  const mapa = qual === 'mapa', relevo = qual === 'relevo';
+  const mapa = qual === 'mapa', relevo = qual === 'relevo', foto = !mapa && !relevo;
   vis('f-mapa', mapa);
   for (const id of ['f-relevo', 'f-sombra', 'f-rotulos']) vis(id, relevo);
-  vis('f-ir', qual === 'ir');
-  opacidadeFoto(qual === 'natural' ? 1 : qual === 'ir' ? Z(8.3, 0, 9.5, 1) : 0);
-  map.setPaintProperty('mesa', 'background-color', qual === 'natural' ? '#141012' : MESA);
-  vis('brasil-papel', qual === 'ir');
-  const L = qual === 'natural' ? '#ffffff' : FILME;
-  map.setPaintProperty('estados-linha', 'line-color', L);
-  map.setPaintProperty('brasil-linha', 'line-color', L);
+  vis('f-cor', qual === 'natural'); vis('f-ir', qual === 'ir');
+  opacidadeFoto(foto ? Z(8.3, 0, 9.3, 1) : 0);
+  vis('brasil-papel', foto);
   document.body.dataset.fundo = qual;
   pinta();
 }
 export function opacidadeFoto(v) {
-  // visível só quando pode aparecer, para não baixar a foto do mundo todo atrás do infravermelho
+  // visível só quando pode aparecer, para não baixar a foto do mundo todo atrás do mosaico
   map.setPaintProperty('f-sat', 'raster-opacity', v);
   map.setLayerZoomRange('f-sat', Array.isArray(v) ? 8.3 : 0, 24);
   vis('f-sat', v !== 0);
@@ -166,8 +168,8 @@ export function pinta() {
   if (!map.getLayer('pontos')) return;
   const c = cores(), p = (id, k, v) => map.setPaintProperty(id, k, v), nivel = (v) => ['match', ['get', 'k'], ...v.flatMap((x, i) => [i, x]), v[0]];
   p('curvas-area', 'fill-color', nivel(c.curva));
-  // a área das curvas fica inteira até a escala de ~30 km e some até ~20 km
-  p('curvas-area', 'fill-opacity', Z(7.6, nivel([0.06, 0.08, 0.1, 0.13, 0.2]), 8.4, 0));
+  // de longe a mancha mostra onde se concentra; ao chegar perto ela some e fica a foto
+  p('curvas-area', 'fill-opacity', Z(5, nivel([0.06, 0.08, 0.1, 0.13, 0.2]), 7, nivel([0.02, 0.03, 0.04, 0.05, 0.07]), 8.4, 0));
   p('curvas-linha', 'line-color', nivel(c.curva));
   p('curvas-linha', 'line-width', Z(3, ['match', ['get', 'k'], 0, 0.5, 0.9], 8, ['match', ['get', 'k'], 0, 0.9, 1.6]));
   p('curvas-linha', 'line-opacity', Z(7.6, 0.8, 8.4, 0));
@@ -180,8 +182,8 @@ export function pinta() {
   // sobre a foto o preenchimento some antes da escala de 1 km: de perto fica só o contorno e se vê o chão
   p('quadros', 'fill-color', c.quadro); p('quadros', 'fill-opacity', Z(m - 1, 0, m + 1, cheio(claro() ? 0.75 : 0.5), 12, cheio(claro() ? 0.65 : 0.2), 13, cheio(claro() ? 0.6 : 0)));
   p('quadros-linha', 'line-color', c.quadro);
-  p('radar', 'fill-extrusion-color', ['interpolate', ['linear'], ['get', 'r'], 15, claro() ? '#e8a8b8' : '#e8b9c6', 50, claro() ? '#c2214e' : '#ffe3ea', 90, claro() ? '#6d0b26' : '#ffffff']);
-  p('aberturas', 'circle-color', c.usa); p('aberturas', 'circle-stroke-color', c.casa);
+  p('radar', 'fill-extrusion-color', ['interpolate', ['linear'], ['get', 'r'], 15, c.radar[0], 50, c.radar[1], 90, c.radar[2]]);
+  p('aberturas', 'circle-color', c.clareira); p('aberturas', 'circle-stroke-color', c.casa);
   p('aneis', 'circle-stroke-color', c.anel);
   p('fisc-area', 'fill-color', nivel(c.fisc)); p('fisc-area', 'fill-opacity', Z(6, nivel([0.13, 0.17, 0.22, 0.28, 0.34]), 10, 0.05));
   p('fisc-linha', 'line-color', nivel(c.fisc)); p('fisc-linha', 'line-opacity', Z(3, nivel([0.35, 0.5, 0.65, 0.8, 0.95]), 10, 0.5));
@@ -189,17 +191,21 @@ export function pinta() {
   p('ar-pt', 'circle-color', corPista(c)); p('ar-pt', 'circle-stroke-color', c.casa);
   const reg = ['case', ['==', ['get', 'perto'], 1], c.perto, c.anac];
   p('reg-linha', 'line-color', reg); p('reg-pt', 'circle-stroke-color', reg);
-  const foto = E.fundo === 'natural' || E.fundo === 'ir';
-  if (foto) { p('f-sat', 'raster-brightness-max', 0.8); p('f-sat', 'raster-saturation', -0.25); }
   forcaPistas();
 }
 
 // ------------------------------------------------------------------ desenho
 const G = { itens: [], ar: [] };
+/** De longe, detecções vizinhas caem no mesmo pixel: fica um ponto por quadradinho (n por grau), com o ano da mais antiga. */
+export function ralos(L, n) {
+  const m = new Map();
+  for (const o of L) { const k = Math.floor(o.x * n) * 1e5 + Math.floor(o.y * n), v = m.get(k); if (!v || o.a < v.a) m.set(k, o); }
+  return [...m.values()].map((o) => ponto(o.x, o.y, { a: o.a }));
+}
 export function desenhaGarimpo(itens, comCurvas = true) {
   G.itens = itens || [];
   G.conj = null;
-  dados('d-pontos', G.itens.map((o) => ponto(o.x, o.y, { a: o.a })));
+  dados('d-pontos', ralos(G.itens, comCurvas ? 100 : 50));
   dados('d-curvas', comCurvas ? curvas(G.itens) : []);
   G.chave = '';
   desenhaQuadros();

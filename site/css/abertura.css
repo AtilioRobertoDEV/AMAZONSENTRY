@@ -1,13 +1,13 @@
 #mapa { position: fixed !important; inset: 0; }
 #desenho { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
 body[data-vista="abertura"] #mapa { pointer-events: none; }
-body:not([data-vista="abertura"]) #abertura, body:not([data-vista="abertura"]) #visor, body:not([data-vista="abertura"]) #sombra { display: none; }
+body:not([data-vista="abertura"]) #abertura, body:not([data-vista="abertura"]) #visor, body:not([data-vista="abertura"]) :is(#sombra, #desenho) { display: none; }
 body[data-vista="abertura"] :is(#painel, #regua, #foto, #ficha, #evolucao, #busca, .maplibregl-ctrl-top-right) { display: none; }
 body:not(.revelado) #mapa { visibility: hidden; }
 
-/* no chão a foto enche a tela: o texto fica claro sobre uma sombra do próprio filme */
+/* no chão a foto enche a tela: o texto fica claro sobre uma sombra */
 #sombra { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity .6s;
-  background: linear-gradient(90deg, rgba(37, 7, 15, .88), rgba(37, 7, 15, .62) 30%, rgba(37, 7, 15, 0) 58%), linear-gradient(0deg, rgba(37, 7, 15, .55), rgba(37, 7, 15, 0) 34%), linear-gradient(180deg, rgba(37, 7, 15, .6), rgba(37, 7, 15, 0) 16%); }
+  background: linear-gradient(90deg, rgba(14, 33, 24, .8), rgba(14, 33, 24, .5) 30%, rgba(14, 33, 24, 0) 58%), linear-gradient(0deg, rgba(14, 33, 24, .45), rgba(14, 33, 24, 0) 30%), linear-gradient(180deg, rgba(14, 33, 24, .6), rgba(14, 33, 24, 0) 16%); }
 body[data-tom="foto"] #sombra { opacity: 1; }
 body[data-vista="abertura"][data-tom="foto"] #topo { color: var(--acetato); }
 
@@ -19,7 +19,7 @@ body[data-vista="abertura"][data-tom="foto"] #topo { color: var(--acetato); }
 #abertura h2 { font-weight: 660; font-stretch: 112%; font-size: clamp(27px, 2.7vw, 44px); line-height: 1.06; letter-spacing: -.018em; text-wrap: balance; }
 #abertura p { margin-top: 20px; font-size: clamp(16px, 1.22vw, 19px); line-height: 1.5; text-wrap: pretty; }
 #abertura .acoes { display: flex; align-items: center; gap: 18px; margin-top: 30px; font-size: 16px; }
-#abertura .acoes span { color: var(--filme-2); line-height: 1.25; max-width: 11em; }
+#abertura .acoes span { color: var(--tinta-2); line-height: 1.25; max-width: 11em; }
 body[data-tom="foto"] #abertura .bloco { color: var(--acetato); }
 
 /* o texto apaga ao chegar no cabeçalho, em vez de passar por baixo dele */
@@ -43,23 +43,23 @@ body.revelado #s-abre p { animation: surge .9s 1.2s both; }
 
 .situacoes { margin-top: 22px; display: grid; gap: 9px; font-size: 17px; }
 .situacoes li { padding-left: 22px; position: relative; }
-.situacoes li::before { content: ''; position: absolute; left: 4px; top: .1em; width: 4px; height: 1.3em; background: var(--filme); }
-.situacoes [data-st="2"]::before { background: #a8697a; }
-.situacoes [data-st="3"]::before { background: var(--copa); }
+.situacoes li::before { content: ''; position: absolute; left: 4px; top: .1em; width: 4px; height: 1.3em; background: var(--pista-tinta); }
+.situacoes [data-st="2"]::before { background: #7d4fd0; }
+.situacoes [data-st="3"]::before { background: #7c8c82; }
 
 .portas { margin-top: 26px; border-top: 1px solid var(--risco); }
 .portas li { border-bottom: 1px solid var(--risco); }
 .portas :is(a, button) { display: block; width: 100%; padding: 15px 0; text-decoration: none; transition: padding .35s var(--mola); }
 .portas b { display: block; font-size: 25px; font-stretch: 112%; line-height: 1.1; transition: font-stretch .35s var(--mola), color .2s; }
-.portas span { display: block; margin-top: 4px; color: var(--filme-2); line-height: 1.35; }
+.portas span { display: block; margin-top: 4px; color: var(--tinta-2); line-height: 1.35; }
 .portas i { font-style: normal; }
 .portas :is(a, button):hover b { font-stretch: 138%; color: var(--mata); }
-#abertura .miudo { font-size: 14px; color: var(--filme-2); line-height: 1.45; }
+#abertura .miudo { font-size: 14px; color: var(--tinta-2); line-height: 1.45; }
 
 /* visor: o ano da imagem e o número que ela mostra */
 #visor { position: fixed; z-index: 5; right: clamp(20px, 3.4vw, 54px); bottom: 34px; text-align: right; color: var(--acetato); opacity: 0; transition: opacity .45s; pointer-events: none; }
 #visor:not([data-modo=""]) { opacity: 1; }
-#visor[data-modo="bacia"] { color: var(--filme); }
+#visor[data-modo="bacia"] { color: var(--tinta); }
 /* na vista de cima o visor fica na mesa, no vazio ao norte do Amazonas */
 @media (min-width: 860px) { #visor[data-modo="bacia"] { right: auto; left: 33vw; top: 84px; bottom: auto; text-align: left; } #visor[data-modo="bacia"] p { max-width: 11em; line-height: 1.25; } #visor[data-modo="bacia"] #visor-ano { font-size: clamp(70px, 7.4vw, 130px); } #visor[data-modo="bacia"] #visor-tira { justify-content: flex-start; } }
 #visor-ano { font-weight: 780; font-stretch: 76%; font-size: clamp(84px, 12.5vw, 210px); line-height: .8; letter-spacing: -.03em; }
@@ -78,7 +78,7 @@ body.revelado #s-abre p { animation: surge .9s 1.2s both; }
   #abertura .acoes { margin-top: 20px; }
   #s-abre { height: 115vh; } #s-abre .bloco { height: 100vh; height: 100svh; padding-bottom: 5vh; }
   #s-mundu .bloco { min-height: 120vh; }
-  #sombra { background: linear-gradient(0deg, rgba(37, 7, 15, .92), rgba(37, 7, 15, .72) 34%, rgba(37, 7, 15, 0) 62%), linear-gradient(180deg, rgba(37, 7, 15, .6), rgba(37, 7, 15, 0) 22%); }
+  #sombra { background: linear-gradient(0deg, rgba(14, 33, 24, .92), rgba(14, 33, 24, .72) 34%, rgba(14, 33, 24, 0) 62%), linear-gradient(180deg, rgba(14, 33, 24, .6), rgba(14, 33, 24, 0) 22%); }
   #visor { top: calc(var(--topo) + 10px); bottom: auto; right: 18px; }
   #visor-ano { font-size: 74px; }
   #visor-tira { margin-top: 10px; gap: 3px; } #visor-tira i { width: 12px; height: 4px; }
@@ -89,7 +89,7 @@ body.revelado #s-abre p { animation: surge .9s 1.2s both; }
   /* no celular o texto passa por cima da imagem numa folha própria */
   #abertura .bloco > :is(h2, p, ul) { margin: 0 -20px; padding: 0 20px 14px; background: var(--mesa); }
   #abertura .bloco > h2 { padding-top: 22px; padding-bottom: 11px; } #abertura .bloco > p:last-child { padding-bottom: 24px; }
-  body[data-tom="foto"] #abertura .bloco > :is(h2, p, ul) { background: var(--filme); }
+  body[data-tom="foto"] #abertura .bloco > :is(h2, p, ul) { background: var(--tinta); }
   #visor { z-index: 3; } .acoes .chave { white-space: nowrap; }
   #visor[data-modo="bacia"] #visor-ano { font-size: 56px; } #visor[data-modo="bacia"] p { margin-top: 3px; }
 }

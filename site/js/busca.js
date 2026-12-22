@@ -93,6 +93,6 @@ export function corNomes() {
   const dupla = claro();                       // Mapa e Relevo já trazem os nomes desenhados
   vis('nomes', !dupla); vis('nomes-pt', !dupla);
   map.setPaintProperty('nomes', 'text-color', '#ffffff'); map.setPaintProperty('nomes', 'text-opacity', ['match', ['get', 'f'], 0, 0.75, 0.95]);
-  map.setPaintProperty('nomes', 'text-halo-color', 'rgba(37,7,15,.75)'); map.setPaintProperty('nomes', 'text-halo-width', 1.3);
-  map.setPaintProperty('nomes-pt', 'circle-color', '#fff'); map.setPaintProperty('nomes-pt', 'circle-stroke-color', '#25070f');
+  map.setPaintProperty('nomes', 'text-halo-color', 'rgba(14,33,24,.75)'); map.setPaintProperty('nomes', 'text-halo-width', 1.3);
+  map.setPaintProperty('nomes-pt', 'circle-color', '#fff'); map.setPaintProperty('nomes-pt', 'circle-stroke-color', '#0e2118');
 }
