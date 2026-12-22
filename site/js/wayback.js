@@ -1,9 +1,10 @@
 /* Fotos antigas da imagem nítida (Esri World Imagery Wayback).
  *
  * A Esri guarda cada versão do World Imagery desde 2014. Num lugar, a foto só muda de vez em quando; o "tilemap" de cada
- * versão diz de qual versão vem o quadrado daquele lugar. Andando da mais nova para trás, pulando direto para a versão de
- * onde o quadrado vem, sai a lista das versões em que a foto mudou. O serviço de metadados de cada uma diz a data da foto,
- * quem fez e a resolução. Fotos com a mesma data contam uma vez só. */
+ * versão diz de qual versão vem o quadrado daquele lugar, e o tamanho dele em bytes. Andando da mais nova para trás, pulando
+ * direto para a versão de onde o quadrado vem, sai a lista das versões em que a foto mudou. Versões seguidas com o mesmo
+ * tamanho são a mesma foto republicada e viram um grupo só. O serviço de metadados diz a data da foto, quem fez e a
+ * resolução. Ele às vezes leva meio minuto para responder: por isso ninguém espera por ele mais que alguns segundos. */
 const CONFIG = 'https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json';
 const TILEMAP = 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tilemap';
 const ATUAL = 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer';
@@ -52,6 +53,7 @@ function ficha(a) {
   const res = parseFloat(a.SRC_RES);
   return { date: leData(a), who: [a.NICE_DESC, a.NICE_NAME].filter((v) => v && v !== 'Null').join(' '), res: Number.isFinite(res) ? res : null };
 }
+const pausa = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
 async function metaDe(r, lng, lat, tile) {
   const q = new URLSearchParams({ f: 'json', geometry: `${lng},${lat}`, geometryType: 'esriGeometryPoint', sr: '4326',
     layers: 'visible', tolerance: '0', returnGeometry: 'false', mapExtent: limites(tile).join(','), imageDisplay: '256,256,96' });
@@ -59,6 +61,22 @@ async function metaDe(r, lng, lat, tile) {
     const a = ((await pega(`${r.meta}/identify?${q}`)).results || []).map((x) => x.attributes).find((x) => x && leData(x));
     return a ? ficha(a) : null;
   } catch { return null; }
+}
+/** Data de um grupo: pergunta à versão mais nova; se ela não sabe ou demora, pergunta também às outras. */
+function metaDoGrupo(G, lng, lat, tile) {
+  return new Promise((ok) => {
+    let faltam = 0, k = 0;
+    const proxima = () => {
+      const r = G[k++];
+      if (!r) return;
+      faltam += 1;
+      let andou = k >= 4;
+      const adiante = () => { if (!andou) { andou = true; proxima(); } };
+      metaDe(r, lng, lat, tile).then((m) => { faltam -= 1; if (m) { ok(m); andou = true; k = G.length; return; } adiante(); if (!faltam) ok(null); });
+      pausa(1200).then(adiante);
+    };
+    proxima();
+  });
 }
 
 /** Data, autor e resolução da foto atual no centro do mapa (camadas 5 a 18 do serviço, uma por faixa de escala). */
@@ -73,43 +91,52 @@ export async function fotoAtual(map) {
   } catch { return null; }
 }
 
-/** Fotos diferentes no ponto, da mais velha para a mais nova. */
-export function capturas(lng, lat, z) {
+/** Fotos diferentes no ponto, da mais velha para a mais nova. Se alguma data chegar atrasada, a lista melhora e aoMudar()
+ * é chamada. Foto que a Esri não sabe datar entra com a data em que foi publicada (aprox). */
+export function capturas(lng, lat, z, aoMudar) {
   const tile = tileDe(lng, lat, z), chave = `${z}/${tile.y}/${tile.x}`;
   if (!cache.has(chave)) {
     const job = (async () => {
       const V = await config();
       // pede o tilemap de várias versões de uma vez; as que caem dentro de um pulo são descartadas
-      const sel = new Map();
+      const sel = new Map(), bytes = new Map();
       const pergunta = (k) => pega(`${TILEMAP}/${V[k].rel}/${z}/${tile.y}/${tile.x}`).then((tm) => {
         if (!tm?.data?.[0]) return -1;
-        const s = tm.select?.[0], j = s ? V.findIndex((r) => r.rel === s) : k;
-        return Math.max(j, k);
+        const s = tm.select?.[0], j = Math.max(s ? V.findIndex((r) => r.rel === s) : k, k);
+        bytes.set(j, tm.size?.[0]);
+        return j;
       }, () => -1);
-      const achadas = [];
-      let i = 0;
-      while (i < V.length && achadas.length < 80) {
+      const grupos = [];
+      let i = 0, ultimo = null;
+      while (i < V.length && grupos.length < 80) {
         if (!sel.has(i)) {
           const ks = [];
-          for (let k = i; k < Math.min(V.length, i + 10); k++) if (!sel.has(k)) ks.push(k);
+          for (let k = i; k < Math.min(V.length, i + 24); k++) if (!sel.has(k)) ks.push(k);
           (await Promise.all(ks.map(pergunta))).forEach((j, n) => sel.set(ks[n], j));
         }
         const j = sel.get(i);
         if (j < 0) break;
-        achadas.push(V[j]);
+        const b = bytes.get(j);
+        if (b && b === ultimo) grupos[grupos.length - 1].push(V[j]); else grupos.push([V[j]]);
+        ultimo = b;
         i = j + 1;
       }
-      const metas = await Promise.all(achadas.map((r) => metaDe(r, lng, lat, tile)));
-      const vistas = new Set(), out = [];
-      achadas.forEach((r, k) => {
-        const m = metas[k];
-        if (!m) return;
-        const d = m.date.toISOString().slice(0, 10);
-        if (vistas.has(d)) return;            // mesma foto republicada: fica a versão mais nova
-        vistas.add(d);
-        out.push({ ...r, ...m });
-      });
-      return out.sort((a, b) => a.date - b.date);
+      const metas = grupos.map(() => undefined), out = [];
+      const monta = () => {
+        const vistas = new Set(), L = [];
+        grupos.forEach((G, k) => {
+          const m = metas[k], c = m || { date: new Date(G[G.length - 1].rdate), who: '', res: null, aprox: true }, d = c.date.toISOString().slice(0, 10);
+          if (vistas.has(d)) return;            // mesma foto com outra compressão: fica a versão mais nova
+          vistas.add(d);
+          L.push({ ...G[0], ...c });
+        });
+        out.splice(0, out.length, ...L.sort((a, b) => a.date - b.date));
+      };
+      let entregue = false;
+      const todas = Promise.all(grupos.map(async (G, k) => { metas[k] = await metaDoGrupo(G, lng, lat, tile); if (entregue && metas[k]) { monta(); aoMudar?.(); } }));
+      await Promise.race([todas, pausa(3500)]);
+      monta(); entregue = true;
+      return out;
     })();
     cache.set(chave, job);
     job.catch(() => cache.delete(chave));
