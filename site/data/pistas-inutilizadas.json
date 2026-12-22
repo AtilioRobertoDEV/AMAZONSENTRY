@@ -1,0 +1,17 @@
+{
+  "sobre": "Pistas de pouso clandestinas inutilizadas (bombardeadas, com crateras de explosivo) pelas Forças Armadas na Terra Indígena Yanomami, na Operação Catrimani II, que começou em março de 2024. Os números são as contagens oficiais acumuladas, como saíram na imprensa; cada período é a diferença entre duas contagens. Não há lista pública com a posição de cada pista.",
+  "ti": "Yanomami",
+  "total": 113,
+  "ate": "2026-11-19",
+  "periodos": [
+    { "ano": 2024, "de": "mar/2024", "ate": "fev/2025", "n": 51 },
+    { "ano": 2025, "de": "mar/2025", "ate": "jan/2026", "n": 26 },
+    { "ano": 2026, "de": "fev/2026", "ate": "nov/2026", "n": 36 }
+  ],
+  "fontes": [
+    { "acum": 51, "data": "2025-03-06", "nome": "TVT News", "url": "https://tvtnews.com.br/casa-de-governo-completa-1-ano-com-queda-historica-do-garimpo-ilegal-na-terra-yanomami" },
+    { "acum": 77, "data": "2026-01-13", "nome": "Agência Gov", "url": "https://agenciagov.ebc.com.br/noticias/202601/governo-brasil-9-mil-operacoes-garimpo-ilegal-queda-98-77-terra-yanomami" },
+    { "acum": 109, "data": "2026-11-05", "nome": "Brasil de Fato", "url": "https://www.brasildefato.com.br/2026/11/05/acoes-federais-retiram-10-aeronaves-e-15-pistas-do-garimpo-na-terra-yanomami-em-4-meses/" },
+    { "acum": 113, "data": "2026-11-22", "nome": "AEROIN", "url": "https://aeroin.net/forcas-armadas-dizem-ter-destruido-todas-as-mais-de-110-pistas-clandestinas-identificadas-na-terra-yanomami/" }
+  ]
+}
