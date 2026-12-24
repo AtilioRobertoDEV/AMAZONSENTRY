@@ -12496,6 +12496,22 @@
    "kind": "nao_pista_garimpo",
    "id": "lab_-56.2888,-6.6594",
    "fonte": "busca densa no Tapajós, conferido na imagem 2026-11-23"
+  },
+  {
+   "ends": [
+    [
+     -56.54636,
+     -5.94865
+    ],
+    [
+     -56.54177,
+     -5.95079
+    ]
+   ],
+   "label": 0,
+   "kind": "nao_pista_apontada",
+   "id": "lab_-56.5441,-5.9497",
+   "fonte": "marcada no site como não pista 2026-12-24"
   }
  ]
 }
